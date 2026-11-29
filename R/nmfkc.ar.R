@@ -897,7 +897,9 @@ nmfkc.ar.latent <- function(x) {
                                pin.tol = 0.01, negl.tol = 1e-6) {
   Q  <- ncol(X)
   rs <- rowSums(X)
-  Xn <- if (all(rs > 0)) X / rs else X
+  ## shares within each row; an all-zero row stays zero (it used to leave the
+  ## whole of X unnormalised, so no row could reach sep.tol)
+  Xn <- X; Xn[rs > 0, ] <- X[rs > 0, , drop = FALSE] / rs[rs > 0]
   best <- vapply(seq_len(Q), function(q) {
     v <- Xn[, q]; v <- v[is.finite(v)]
     if (length(v)) max(v) else NA_real_
@@ -1685,8 +1687,15 @@ plot.nmfkc.ar.latent <- function(x,
 #' \strong{Bootstrap p-values invert the centred distribution.}  Every replicate
 #' of a non-negative coefficient is \eqn{\ge 0}, so comparing the raw replicates
 #' with zero would return \eqn{p = 0} for every entry.  The reported
-#' \code{G.p.value} is the basic-bootstrap two-sided \eqn{p} obtained from
-#' \eqn{P^\ast(\hat G^\ast \ge 2\hat G)}.
+#' \code{G.p.value} is the basic-bootstrap \eqn{p}, \eqn{p_1 =
+#' P^\ast(\hat G^\ast \ge 2\hat G)} for \eqn{H_0: G = 0}.  It is one-sided by
+#' default (\code{G.p.side = "one.sided"}): \eqn{G_d = \Theta_d X \ge 0}, so
+#' the only alternative is \eqn{G > 0}.  The two-sided
+#' \eqn{\min(1, 2\min(p_1, 1-p_1))} (the only one up to 1.0.6) also uses the
+#' lower tail \eqn{1 - p_1}, which is about \eqn{G < 0}; at the boundary, where
+#' the replicates pile up above the estimate, that tail is small and the
+#' two-sided \eqn{p} comes out small (0 for an estimate of exactly 0).  It is
+#' kept for fits with negative entries.
 #'
 #' \strong{Resampling scheme.}  With \eqn{\hat Y = X\Theta A} and residuals
 #' \eqn{E=Y-\hat Y}, each replicate forms \eqn{Y^\ast=\hat Y+E\odot W} and
@@ -1735,6 +1744,9 @@ plot.nmfkc.ar.latent <- function(x,
 #'       \code{"element"} (one per cell).}
 #'     \item{\code{wild.level}}{Confidence level.  Default 0.95.}
 #'     \item{\code{wild.seed}}{Seed for the bootstrap.  Default 123.}
+#'     \item{\code{G.p.side}}{\code{"one.sided"} (default) or
+#'       \code{"two.sided"} p-values for the entries of \eqn{G_d} (see
+#'       Details; two-sided up to 1.0.6).}
 #'     \item{\code{fit}}{The fitted \code{"nmfkc"} object.  Only needed when
 #'       \code{object} does not carry \code{X} / \code{Theta}.}
 #'     \item{\code{truncate}}{Logical; clip \eqn{Y^\ast} at 0 (default
@@ -1774,6 +1786,8 @@ plot.nmfkc.ar.latent <- function(x,
 #'   \code{identified.approx}.}
 #' \item{G, G.se, G.ci.lower, G.ci.upper, G.p.value}{The same quantities as
 #'   lists of \eqn{Q\times Q} matrices, one per lag.}
+#' \item{G.p.side}{\code{"one.sided"} or \code{"two.sided"}: the p-values
+#'   above.}
 #' \item{spectral.radius}{The radius of the \eqn{DQ\times DQ} latent companion
 #'   matrix --- the same quantity \code{\link{nmfkc.ar.latent}} reports, not
 #'   \eqn{\rho(\sum_d G_d)}, which differs when \eqn{D>1}.  With
@@ -1845,6 +1859,8 @@ nmfkc.ar.latent.inference <- function(object, Y, A, ...) {
                   match.arg(ex$wild.unit, c("column", "element", "block")) else "column"
   wild.level <- if (!is.null(ex$wild.level)) ex$wild.level else 0.95
   wild.seed  <- if (!is.null(ex$wild.seed))  ex$wild.seed  else 123
+  G.p.side   <- if (!is.null(ex$G.p.side))
+                  match.arg(ex$G.p.side, c("one.sided", "two.sided")) else "one.sided"
   truncate   <- if (!is.null(ex$truncate))   ex$truncate   else TRUE
   epsilon    <- if (!is.null(ex$epsilon))    ex$epsilon    else 1e-8
   maxit      <- if (!is.null(ex$maxit))      ex$maxit      else 20000L
@@ -1856,28 +1872,14 @@ nmfkc.ar.latent.inference <- function(object, Y, A, ...) {
   ## bootstrap describes a different one.  What nmfkc() records (method,
   ## X.restriction) is carried on the object and reused; anything else the
   ## original call set must be supplied here.
-  refit.args <- object$fit.args
-  refit.args <- refit.args[!vapply(refit.args, is.null, logical(1))]
-  if (!is.null(ex$refit.args)) refit.args[names(ex$refit.args)] <- ex$refit.args
+  ra <- .refit.args.collect(object$fit.args, object$call, ex$refit.args)
+  refit.args <- ra$args
   ## Warn about non-default settings in the original call that we cannot see.
-  if (!is.null(object$call)) {
-    ## Arguments that cannot change the estimator (labels and reporting) plus the
-    ## ones we set or inherit ourselves.
-    seen <- c("Y", "A", "rank", "data", "epsilon", "maxit", "verbose",
-              "prefix", "print.trace", "detail", "", names(refit.args))
-    cl <- as.list(object$call)
-    ## A literal seed can be inherited outright; anything else has to be passed.
-    if (!is.null(cl$seed) && is.numeric(cl$seed) && is.null(refit.args$seed)) {
-      refit.args$seed <- cl$seed
-      seen <- c(seen, "seed")
-    }
-    unseen <- setdiff(names(cl)[-1], seen)
-    if (length(unseen))
-      warning("The original fit was called with ", paste(unseen, collapse = ", "),
-              ", which the bootstrap re-fits cannot reproduce automatically. ",
-              "Pass them through refit.args= so the replicates use the same ",
-              "estimator.")
-  }
+  if (length(ra$unseen))
+    warning("The original fit was called with ", paste(ra$unseen, collapse = ", "),
+            ", which the bootstrap re-fits cannot reproduce automatically. ",
+            "Pass them through refit.args= so the replicates use the same ",
+            "estimator.")
   ## Keep our own seeding out of the caller's random stream.
   .rng <- .nmfkc.rng.save(wild.seed)
   on.exit(.nmfkc.rng.restore(.rng), add = TRUE)
@@ -2007,22 +2009,8 @@ nmfkc.ar.latent.inference <- function(object, Y, A, ...) {
   ## G_d and p* are invariant only up to the ordering of the bases, so each
   ## replicate is matched to the original X first (rho and mu.y need no such
   ## alignment).
-  perms <- if (Q <= 6)
-    do.call(rbind, lapply(seq_len(factorial(Q)), function(i) .nmfvar.perm(Q, i)))
-  else NULL
-  align <- function(Xs) {
-    if (!is.null(perms)) {
-      d <- apply(perms, 1, function(p) sum((Xs[, p, drop = FALSE] - X)^2))
-      perms[which.min(d), ]
-    } else {
-      p <- integer(Q); avail <- seq_len(Q)
-      for (q in seq_len(Q)) {
-        d <- vapply(avail, function(j) sum((Xs[, j] - X[, q])^2), numeric(1))
-        p[q] <- avail[which.min(d)]; avail <- setdiff(avail, p[q])
-      }
-      p
-    }
-  }
+  perms <- .all.perms(Q)
+  align <- function(Xs) .align.bases(Xs, X, perms)
 
   Yhat <- X %*% Theta %*% A
   E    <- Y - Yhat
@@ -2122,11 +2110,17 @@ nmfkc.ar.latent.inference <- function(object, Y, A, ...) {
   g0     <- base::as.numeric(Gd0)
   G.se   <- base::apply(G.b, 2, function(v) stats::sd(v[base::is.finite(v)]))
   G.ci   <- base::apply(G.b, 2, qci)
+  ## One-sided by default: G_d = Theta_d X >= 0, so H0: G = 0 has only the
+  ## alternative G > 0.  The two-sided p also uses the lower tail 1 - p1, which
+  ## is about G < 0; at the boundary, where the replicates pile up above the
+  ## estimate, that tail is small and the two-sided p comes out small (0 for an
+  ## estimate of exactly 0).  It is kept for fits with negative entries.
   G.p    <- base::vapply(base::seq_along(g0), function(i) {
     v <- G.b[, i]; v <- v[base::is.finite(v)]
     if (!base::length(v)) return(NA_real_)
-    base::min(1, 2 * base::min(base::mean(v >= 2 * g0[i]),
-                               1 - base::mean(v >= 2 * g0[i])))
+    p1 <- base::mean(v >= 2 * g0[i])
+    if (G.p.side == "one.sided") base::min(1, p1)
+    else base::min(1, 2 * base::min(p1, 1 - p1))
   }, base::numeric(1))
 
   lab  <- base::colnames(Gd0)[base::seq_len(Q)]
@@ -2154,7 +2148,7 @@ nmfkc.ar.latent.inference <- function(object, Y, A, ...) {
     coefficients = coefficients,
     G = spl(g0), G.se = spl(G.se),
     G.ci.lower = spl(G.ci[1L, ]), G.ci.upper = spl(G.ci[2L, ]),
-    G.p.value = spl(G.p),
+    G.p.value = spl(G.p), G.p.side = G.p.side,
     identified.approx = identified.approx, identification = ident,
     refit.args = refit.args,
     spectral.radius           = rho0,
@@ -2205,7 +2199,10 @@ print.nmfkc.ar.latent.inference <- function(x, digits = 4, ...) {
     cat("\n", nm, ":\n", sep = "")
     print(round(x$G[[nm]], 3))
     cat("SE:\n"); print(round(x$G.se[[nm]], 3))
-    cat("p-value:\n"); print(round(x$G.p.value[[nm]], 3))
+    cat(if (is.null(x$G.p.side)) "p-value:\n"     # objects made before G.p.side (two-sided)
+        else if (x$G.p.side == "one.sided") "p-value (one-sided, H0: G = 0 against G > 0):\n"
+        else "p-value (two-sided):\n")
+    print(round(x$G.p.value[[nm]], 3))
   }
   cat(sprintf("\nrho(G) = %.*f   SE = %.*f   %g%% CI = [%.*f, %.*f]\n",
               digits, x$spectral.radius, digits, x$spectral.radius.se,
@@ -2283,6 +2280,8 @@ print.nmfkc.ar.latent.inference <- function(x, digits = 4, ...) {
 #' @param weight_scale_int Scaling factor for intercept edges.
 #' @param hide.isolated Logical. If \code{TRUE} (default), Y nodes that have no
 #'   edges at or above \code{threshold} are excluded from the graph.
+#' @param ... Display option \code{edge.fontsize}: font size of the edge
+#'   labels (default 8).  Other names are ignored with a warning.
 #'
 #' @return A character string representing a Graphviz DOT file.
 #' @seealso \code{\link{nmfkc.ar}}, \code{\link{nmfkc}}, \code{\link{plot.nmfkc.DOT}}
@@ -2303,7 +2302,11 @@ nmfkc.ar.DOT <- function(result,
                          weight_scale_xy  = 5,
                          weight_scale_lag = 5,
                          weight_scale_int = 3,
-                         hide.isolated   = TRUE) {
+                         hide.isolated   = TRUE,
+                         ...) {
+  edge_fs <- .nmfkc_dot_edge_fontsize(
+    .nmfkc_dot_dots(list(...), "edge.fontsize", "nmfkc.ar.DOT")[["edge.fontsize", exact = TRUE]],
+    "nmfkc.ar.DOT")
 
   ## -------------------------------------------------------------
   ## Extract required AR components
@@ -2430,7 +2433,7 @@ nmfkc.ar.DOT <- function(result,
   ## -------------------------------------------------------------
   scr <- paste0(
     scr,
-    '\n  edge [fontname="Arial", fontsize=8, arrowhead=open];\n'
+    paste0('\n', .nmfkc_dot_edge_line(edge_fs))
   )
 
   ## -------------------------------------------------------------

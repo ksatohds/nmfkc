@@ -229,11 +229,10 @@ before \code{maxit}.  A run that merely exhausted \code{maxit} is
 \item{sigma}{The residual standard error, representing the typical deviation of the observed values \eqn{Y} from the fitted values \eqn{X B}.}
 \item{mae}{Mean Absolute Error between \eqn{Y} and \eqn{X B}.}
 \item{criterion}{A list with \code{effective.rank},
-\code{effective.rank.index}, and the separability of the basis:
-\code{separability} (one value; 1 = every basis has a row of its own),
-\code{anchor.purity} (per basis) and \code{anchor.row} (where each basis
-is purest).  See the Details of \code{\link{summary.nmfkc}} for their
-definition and reading.
+\code{effective.rank.index}, and \code{anchors}: the anchor purity of
+\eqn{X} and of \eqn{C}, which bases have anchors on each side, and the
+rank of \eqn{A}, from which \code{\link{summary.nmfkc}} gives the
+identification verdict.  See its Details for their definition and reading.
 
 \code{effective.rank.index} is \code{effective.rank} rescaled onto
 \eqn{[0,1]} by the broken-stick correction
@@ -307,8 +306,8 @@ res_a$X.anchor
 \references{
 Satoh, K. (2026). Applying Non-negative Matrix Factorization with Covariates
 to the Longitudinal Data as Growth Curve Model. \emph{American Journal of
-Mathematical and Management Sciences}. In press. arXiv:2403.05359.
-\url{https://arxiv.org/abs/2403.05359}
+Mathematical and Management Sciences}, 45(3), 243--263.
+\doi{10.1080/01966324.2026.2740470}
 
 Satoh, K. (2025). Applying non-negative matrix factorization with covariates
 to multivariate time series data as a vector autoregression model.

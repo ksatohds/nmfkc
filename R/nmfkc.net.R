@@ -323,6 +323,8 @@ print.summary.nmfkc.net.inference <- function(x,
 #' @param X.color Color palette for basis nodes (length Q).
 #' @param Y.cluster Coloring mode for outer nodes: \code{"soft"} (weighted mix)
 #'   or \code{"hard"} (most probable basis color).
+#' @param ... Display option \code{edge.fontsize}: font size of the edge
+#'   labels (default 8).  Other names are ignored with a warning.
 #'
 #' @return A character string of class \code{c("nmfkc.net.DOT", "nmfkc.DOT")}
 #'   representing a valid Graphviz DOT script.
@@ -369,8 +371,12 @@ nmfkc.net.DOT <- function(
     cluster.box     = c("none", "normal", "faint", "invisible"),
     layout          = c("neato", "fdp", "twopi", "circo", "dot"),
     X.color         = NULL,
-    Y.cluster       = c("soft", "hard")
+    Y.cluster       = c("soft", "hard"),
+    ...
 ) {
+  edge_fs <- .nmfkc_dot_edge_fontsize(
+    .nmfkc_dot_dots(list(...), "edge.fontsize", "nmfkc.net.DOT")[["edge.fontsize", exact = TRUE]],
+    "nmfkc.net.DOT")
 
   ## ---------------------------------------------------------
   ## Extract matrices
@@ -553,7 +559,7 @@ nmfkc.net.DOT <- function(
   ## Edge defaults
   ## ---------------------------------------------------------
   scr <- paste0(scr,
-    '\n  edge [fontname="Arial", fontsize=8, arrowhead=open];\n')
+    paste0('\n', .nmfkc_dot_edge_line(edge_fs)))
 
   pw     <- .nmfkc_dot_penwidth
   digits <- .nmfkc_dot_digits_from_threshold(threshold)
@@ -891,6 +897,9 @@ nmfkc.net.DOT <- function(
 #'   \item \code{"kmeansar"}: \code{"kmeans"} followed by filling zero
 #'     entries of \eqn{X} with \eqn{\mathrm{Uniform}(0, \bar Y / 100)}
 #'     to escape trivial stationary points.
+#'   \item \code{"kmeans++"}: k-means with \eqn{D^2}-weighted seeding
+#'     (Arthur & Vassilvitskii 2007) and no restarts, so the start differs
+#'     with the seed; the start of \code{\link{nmfkc.net.consensus}}.
 #'   \item \code{"nndsvd"}: Non-negative Double SVD with additive
 #'     randomness (NNDSVDar).  Requires a full SVD of \eqn{Y}, so for
 #'     very large networks (N > a few thousand) \code{"kmeans"} is
@@ -1056,7 +1065,7 @@ nmfkc.net <- function(Y, rank = 2, type = c("tri", "bi", "signed"),
       ## also varies.
       X0 <- .init_X_method(X.init, Y, Q, seed = s_seed)
     } else {
-      stop("X.init must be one of \"kmeans\", \"kmeansar\", \"nndsvd\", ",
+      stop("X.init must be one of \"kmeans\", \"kmeansar\", \"kmeans++\", \"nndsvd\", ",
            "\"runif\", \"random\", or a numeric (N x Q) matrix; got ",
            class(X.init)[1], ".")
     }
@@ -1620,7 +1629,7 @@ nmfkc.net.ecv <- function(Y, rank = 1:3,
 #'   frame: \code{rank}, \code{effective.rank}, \code{effective.rank.ratio},
 #'   \code{r.squared}, \code{sigma.ecv}).
 #' @seealso \code{\link{nmfkc.net}}, \code{\link{nmfkc.net.ecv}},
-#'   \code{\link{nmfkc.rank}}
+#'   \code{\link{nmfkc.net.consensus}}, \code{\link{nmfkc.rank}}
 #' @references
 #' Roy, O., & Vetterli, M. (2007).  The effective rank: A measure of
 #' effective dimensionality.  \emph{Proc. EUSIPCO}, 606--610.

@@ -9,6 +9,7 @@ nmfre(
   A = NULL,
   rank = 2,
   C.signed = TRUE,
+  X.update = c("exact", "semi"),
   epsilon = 1e-05,
   maxit = 5000,
   ...
@@ -26,12 +27,29 @@ For backward compatibility, \code{Q} is accepted via \code{...}.}
 (\eqn{= \Theta} in the paper) are sign-free; the single switch that selects
 the whole estimation scheme. \code{TRUE} (default, recommended, matches the
 paper) treats \eqn{C} as real-valued and updates it by exact least squares,
-with the basis \eqn{X} estimated by the complete-EM semi-NMF step and a
-two-sided test (interior null). \code{FALSE} constrains \eqn{C \ge 0} via a
-multiplicative update, with \eqn{X} estimated by the positive-part
-multiplicative update and a one-sided test (boundary null). The basis
-\eqn{X} is always non-negative. A character value (\code{"signed"} /
-\code{"nonneg"}) is also accepted for backward compatibility.}
+with a two-sided test (interior null). \code{FALSE} constrains
+\eqn{C \ge 0}, updated by an exact non-negative least squares (see
+\code{C.nonneg.update} under \code{...}), with a one-sided test (boundary
+null). The basis \eqn{X} is always non-negative (see \code{X.update}). A
+character value (\code{"signed"} / \code{"nonneg"}) is also accepted for
+backward compatibility.}
+
+\item{X.update}{The \eqn{X}-step.  \code{"exact"} (default): the
+\eqn{X}-block is minimized exactly under \eqn{X\ge0} and
+\eqn{\mathbf 1^\top X=\mathbf 1^\top} (a convex quadratic program, solved
+through the multipliers of the column sums), with no renormalization; with
+the exact \eqn{U}- and \eqn{C}-steps every block update is an exact
+minimization, the objective decreases monotonically and the fit stops at a
+KKT point of the likelihood.  \code{"semi"}: the complete-EM semi-NMF
+multiplicative step (Ding, Li and Jordan, 2010) followed by the column
+renormalization \eqn{X\to XD^{-1}}, \eqn{(C,U)\to(DC,DU)}, which keeps the
+fitted mean but not the likelihood, so the fit can stop short of a
+stationary point; the default of nmfkc 1.0.3 and earlier, kept to reproduce
+those fits.  On the package's examples \code{"exact"} took as long as
+\code{"semi"} or less and reached the same best point from every start.  A
+\code{"semi"} fit checks how far it is from a stationary point
+(\code{kkt.check} under \code{...}).  \code{"exact"} is not available with
+\code{X.L2.ortho} or \code{X.L2.smooth}.}
 
 \item{epsilon}{Convergence tolerance for relative change in objective (default 1e-5).}
 
@@ -44,27 +62,83 @@ warning is emitted so users notice unconverged fits.}
 \item{...}{Additional arguments for initialization, variance control, dfU control,
 optimization, and inference settings.
 \itemize{
-\item \code{X.init}: Initial basis matrix (P x Q), or \code{NULL}.
-When \code{NULL}, \code{\link{nmfkc}} is called internally to generate initial values.
-A method name (\code{"kmeans"}, \code{"nndsvd"}, \code{"spa"}, \ldots)
-is forwarded to that \code{nmfkc()} initialization.
+\item \code{X.init}: Start of the basis.  \code{"mix2"} (default; also
+\code{NULL}): fit from the k-means start and from the SPA start and
+keep the smaller marginal NLL; while the kept fit is degenerate (see
+\code{degeneracy} in the return value), refit from k-means starts with
+seeds \code{seed + 1}, \code{seed + 2}, \ldots (at most
+\code{mix.restarts}, default 20) and keep the smallest NLL.  The fits
+are returned as \code{X.init.search}; only the kept fit's messages and
+warnings are shown.  This takes about twice the time of one fit, and
+up to 22 times when every start ends degenerate (e.g. a rank the data
+do not support).
+A method name (\code{"kmeans"}, \code{"spa"}, \code{"nndsvd"},
+\code{"kmeans++"}, \ldots) fits once from that start of
+\code{\link{nmfkc}} (\code{"kmeans"} is the single start of nmfkc
+1.0.3 and earlier); a basis matrix (P x Q) is used as given.  With
+\code{X.anchor} the anchors build the start instead.
+\item \code{mix.restarts}: Most k-means restarts after a degenerate fit
+with \code{X.init = "mix2"} (default 20; 0 for none).
 \item \code{X.anchor}: anchor rows of \eqn{X}, imposed as in
 \code{\link{nmfkc}}: \code{NULL} (default), \code{"spa"}, or one row
 of \code{Y} per basis.  The zeros are kept for the whole fit, including
 through the floor this function applies to \eqn{X}.  There is no
 \code{rank <= nrow(A)} limit here: the random effects give the scores
 full rank.  The rows used are returned as \code{X.anchor}.
+Fewer rows than bases (indices or row names) anchor the first bases
+only: row \code{X.anchor[q]} carries basis \code{q} alone and the
+other bases are free.  Which basis an anchor row belongs to is then
+chosen by likelihood: a free fit (from \code{X.init}, by default
+\code{"mix2"}), a refit from
+it for every assignment of the anchor rows to bases (\code{rank} refits
+for one anchor row), and the refit with the smallest marginal NLL.  The
+search is returned as \code{X.anchor.search} and the free fit's
+marginal NLL as \code{nll.free}; their difference is the cost of the
+anchors.  For \code{rank = 3} one exact anchor row already fixes the
+rotation that leaves the likelihood unchanged, so impose only anchors
+the design supports.  With \code{C.signed = TRUE} and a \code{Y} with
+negative entries, \code{"spa"} chooses the rows on \code{Y - min(Y)},
+the same shifted \code{Y} the initialisation sees (as
+\code{X.init = "spa"} does); the shift is a device for the start, so
+the rows chosen are then only approximately those of the
+non-negative case.
 \item \code{C.init}: Initial coefficient matrix (Q x K), or \code{NULL}.
 When \code{NULL}, \code{\link{nmfkc}} is called internally to generate initial values.
 \item \code{U.init}: Initial random effects matrix (Q x N), or \code{NULL} (all zeros).
 \item \code{prefix}: Prefix for basis names (default \code{"Basis"}).
-\item \code{sigma2}: Initial residual variance (default 1).
+\item \code{sigma2}: Initial residual variance.  By default (when
+\eqn{\sigma^2} is updated) it starts from the residual covariance of
+\eqn{Y} on \eqn{A}, \eqn{\tau^2 XX' + \sigma^2 I}, as in probabilistic
+PCA: \eqn{\sigma^2} at the mean of its eigenvalues beyond the
+\eqn{Q}-th, \eqn{\tau^2} at U's share (the top \eqn{Q} eigenvalues in
+excess of \eqn{\sigma^2}) over \eqn{\mathrm{tr}(X'X)} of the start
+basis.  Returned as \code{variance.start}.  nmfkc 1.0.3 and earlier
+started at \eqn{\sigma^2 = \tau^2 = 1} (\eqn{\lambda = 1} whatever the
+scale of \eqn{Y}), from which data-driven starts could fall into a
+degenerate fit; give \code{sigma2 = 1, tau2 = 1} to reproduce them.
+With \code{sigma2.update = FALSE} the default stays 1.
 \item \code{sigma2.update}: Logical. Update \eqn{\sigma^2} during iterations (default \code{TRUE}).
-\item \code{tau2}: Initial random effect variance (default 1).
+\item \code{tau2}: Initial random effect variance (default: from the
+residual covariance, see \code{sigma2}; 1 with \code{tau2.update = FALSE}).
 \item \code{tau2.update}: Logical. Update \eqn{\tau^2} by moment matching (default \code{TRUE}).
 \item \code{x.postvar}: Logical. Include the posterior-variance term in
-the semi-NMF \eqn{X}-step (default \code{TRUE}; advanced). Applies only
-to the sign-free / semi-NMF path (\code{C.signed = TRUE}).
+the \eqn{X}-step (default \code{TRUE}; advanced). Applies to every
+\eqn{X}-step except the positive-part multiplicative one used with
+\code{C.nonneg.update = "mu"} and \code{X.update = "semi"}.
+\item \code{kkt.check}: Logical (default \code{TRUE}).  With
+\code{X.update = "semi"}, run 50 iterations of \code{X.update = "exact"}
+from the fit and record the decrease of \eqn{2\times}NLL as
+\code{kkt$improvement}; a message suggests \code{X.update = "exact"}
+when it exceeds \code{kkt.tol} (default 0.1).  Skipped with anchor rows
+and with the \eqn{X} penalties.
+\item \code{C.nonneg.update}: Updates used with \code{C.signed = FALSE}.
+\code{"exact"} (default): the \eqn{C}-step is an exact non-negative
+least squares (Lawson and Hanson's active-set method) and the
+\eqn{X}-step is that of the sign-free path (\code{X.update}), so every block
+update is exact or monotone and the fit stops at a KKT point of the
+likelihood.  \code{"mu"}: the positive-part multiplicative updates of
+nmfkc 1.0.3 and earlier, kept to reproduce those fits; their fixed
+points need not be stationary.
 \item \code{X.L2.smooth}: Non-negative row-smoothness penalty on the
 basis \eqn{X} (default 0), adding
 \eqn{(\lambda/2)\,\mathrm{tr}(X^\top L X)} with \eqn{L} the path-graph
@@ -79,7 +153,8 @@ random-effect variance updates unchanged.
 (default 0), adding \eqn{\lambda\lVert C\rVert^2}.  A Gaussian prior on
 the fixed effects; for \code{C.signed = TRUE} the \eqn{C}-step stays a
 closed-form Sylvester ridge-LS solve, for \code{C.signed = FALSE} it is
-added to the multiplicative-update denominator.
+added to the non-negative least squares (or, with
+\code{C.nonneg.update = "mu"}, to the multiplicative-update denominator).
 \item \code{dfU.control}: Deprecated and inert. The algorithm imposes no
 cap on \eqn{df_U} (\code{"off"}, the only behaviour); \eqn{df_U} is
 reported as a diagnostic only.
@@ -94,6 +169,23 @@ block-coordinate) and outer (EM variance) iterations (defaults
 \code{10000} and \code{500}).
 \item \code{epsilon.outer}: Convergence tolerance for the outer EM loop on
 \eqn{\lambda} (default \code{1e-6}).
+\item \code{orient}: Representation reported within the identification
+region (see the return value): \code{"geomin"} (default; the geomin
+member of the local region) or \code{"none"} (the point where the
+algorithm stopped, as up to 1.0.2).
+\item \code{orient.eps}: \eqn{\varepsilon} of the geomin criterion (default 0.01).
+\item \code{ident.search}: For \eqn{Q\ge4}, search the identification
+region numerically when, after the bases pinned by anchors are
+removed, between 4 and 7 remain (default \code{TRUE}; see the return
+value).
+\item \code{ident.dirs}, \code{ident.draws}: Directions followed from the
+fit and random draws over the whole family in that search (defaults
+\code{300} and \code{20000}).
+\item \code{ident.zero.tol}: Entries of \eqn{X} (and of \eqn{C} for
+\code{C.signed = FALSE}) at most this value count as zeros when
+looking for anchors (default \code{0}: exact zeros only, which the
+exact updates return for active constraints).  A positive value makes
+the pinning a numerical diagnostic, not an exact result.
 }}
 }
 \value{
@@ -137,6 +229,31 @@ outer iterations (the penalty jumps when \eqn{\lambda} is updated).}
 log-likelihood \eqn{\ell(X,\Theta,\sigma^2,\tau^2)} per iteration
 (random effects integrated out). This is the ECM-monotone quantity and
 is what \code{\link{plot.nmfre}} displays.}
+}
+
+\strong{Degeneracy diagnostic}
+\describe{
+\item{\code{degeneracy}}{A list for detecting a degenerate fit, in which
+two columns of \eqn{X} approach each other while the corresponding rows
+of \eqn{C} grow with opposite signs (with \eqn{Q \ge 2} and a signed
+\eqn{C}: two bases suffice, so it can happen at \eqn{Q = 2} as well,
+e.g. when the rank exceeds what the data support; the fit does not
+settle and those rows of \eqn{C} are not interpretable).  In simulations such fits usually had a clearly lower
+marginal likelihood than a fit from another start, so the default
+\code{X.init = "mix2"} refits from other starts while \code{flag} is
+\code{TRUE} and keeps the fit with the larger likelihood:
+\code{max.cosine} (largest cosine similarity between two columns of
+\eqn{X}) and its \code{pair}; \code{cancellation}
+(\eqn{\max_k \sum_q |c_{qk}| / \|X c_{\cdot k}\|_1}, large when a composite
+effect is a difference of large opposite terms); \code{kappa.X} (condition
+number of \eqn{X}); and \code{flag} (\code{max.cosine >= 0.9} or
+\code{cancellation >= 5}).  The thresholds were set on two simulation
+designs; read the measures as well.  \code{summary()} prints a line when
+\code{flag} is \code{TRUE}.}
+\item{\code{X.init.search}}{With \code{X.init = "mix2"}: one row per fit
+(\code{start}, \code{seed}, marginal \code{nll}, \code{degenerate},
+\code{converged}, \code{chosen}).  \code{summary()} prints the start
+kept and how far the others stopped from it.}
 }
 
 \strong{Effective degrees of freedom (dfU) diagnostics}
@@ -204,6 +321,67 @@ per-column variance attributable to the random effects.}
 \item{\code{C.signed}}{Logical. Whether \eqn{C} was sign-free (\code{TRUE}) or non-negative (\code{FALSE}).}
 }
 
+\strong{Identification region and orientation}
+
+Under the working model the fits giving the same distribution are
+\eqn{(XO, O^\top\Theta)} with \eqn{O} orthogonal, \eqn{O\mathbf 1=\mathbf 1}
+and \eqn{XO\ge0} (and \eqn{O^\top\Theta\ge0} for \code{C.signed = FALSE}):
+the identification region.  \eqn{X\Theta} is constant on it.  For
+\eqn{Q=3} the \eqn{O} form a circle, and the arc through the fit is the
+local identification region.  The ends of the arc are found numerically
+(a grid of 7200 angles refined by root finding, constraints met to
+\eqn{10^{-10}}; an arc shorter than \eqn{10^{-7}} is reported as a point);
+the range of each entry of \eqn{\Theta} and of \eqn{X} over the arc is
+then computed in closed form.  A width of 0 means the fit cannot be moved
+within the region, to this resolution (a row of \eqn{X} on one basis only
+pins it).  For \eqn{Q\le2} the region is a point up to relabelling.  For
+\eqn{Q\ge4} the bases pinned by anchors are removed one at a time: if a row
+of \eqn{X} is non-zero, outside the bases already removed, on one basis
+only (and, for \code{C.signed = FALSE}, if a column of \eqn{C} is), every
+admissible \eqn{O} keeps that basis, because a non-negative row of \eqn{O}
+with sum 1 and length 1 is a unit vector.  Zeros are exact zeros unless
+\code{ident.zero.tol} is set.  If at most two bases remain the region is a
+point up to relabelling; if three remain their local region (an arc, a
+point, or the whole circle) is computed as for \eqn{Q=3}; if 4 to 7 remain
+it is searched numerically (\code{ident.search}): the ranges then come from
+points reached along paths from the fit that are feasible at each step,
+and are approximate, not certified bounds (finding no other
+representation is evidence, not a proof).  Feasible transformations found
+elsewhere in the family show that the fit is not unique globally; they are
+counted (\code{identification$search$global.nonperm}) but not used in the
+ranges, since they need not belong to the local region.  The geomin
+orientation and the profile intervals' use of the region are for
+\eqn{Q=3} only.  By default (\code{orient = "geomin"}) the
+representation returned is the member of the local region that minimizes
+the geomin criterion on the row shares of \eqn{X} (rows of zeros left out;
+as rotated loadings in exploratory factor analysis), which defines the
+reported coefficients when the region has positive width; nothing moves
+when the region is a point.  The search is local: it finds the minimizer
+over the whole identification region only when the local region contains
+it.  With \code{orient = "none"} the representation returned is the point
+where the algorithm stopped, which depends on the start.  The likelihood
+and \eqn{X\Theta} do not change.
+\describe{
+\item{\code{C.ident.lower}, \code{C.ident.upper}, \code{C.ident.width}}{Range
+of each entry of \eqn{C} over the local identification region and its
+width (Q x K matrices; absent when the region is not computed).}
+\item{\code{X.ident.lower}, \code{X.ident.upper}, \code{X.ident.width}}{The
+same for \eqn{X} (P x Q matrices).}
+\item{\code{identification}}{List: \code{width} (largest entry of
+\code{C.ident.width}; \code{NA} when not computed), \code{arc} and
+\code{full.circle} of the region, \code{method} (\code{"exact"},
+\code{"anchors"}, \code{"anchors+exact"}, \code{"search"},
+\code{"anchors+search"} or \code{"none"}; \code{"exact"} means the arc
+computed as above, in closed form over an arc whose ends are found
+numerically, not a certified computation), \code{pinned} (bases pinned
+by anchors, \eqn{Q\ge4}), \code{Q.rest} (bases left after them),
+\code{search} (counts of the numerical search), and \code{orient}, the orientation
+applied (\code{rule}, \code{angle}, \code{O}, \code{moved}: largest
+change of \eqn{C}, the geomin \code{criterion} before and after,
+\code{eps}, \code{note}).  \code{\link{nmfre.inference}} adds its
+identifiability diagnostic to this list.}
+}
+
 Standard errors, z-values, p-values, and confidence intervals for
 \eqn{\Theta} are \strong{not} computed here; obtain them by passing the fit
 to \code{\link{nmfre.inference}}.
@@ -227,7 +405,8 @@ provides covariate-side variable selection by identifying which covariates
 significantly affect which components.
 
 Estimation is an outer--inner ECM: an inner loop (fixed \eqn{\lambda}) runs a
-ridge/BLUP update for \eqn{U}, a complete-EM semi-NMF update for \eqn{X}, and
+ridge/BLUP update for \eqn{U}, an update for \eqn{X} (by default the exact
+minimization under the column sums; see \code{X.update}), and
 a fixed-effect update for \eqn{\Theta}; an outer loop runs the EM M-steps for
 \eqn{(\sigma^2, \tau^2)}. The variance components are estimated from the data;
 the effective degrees of freedom \eqn{df_U} are reported only as a diagnostic.

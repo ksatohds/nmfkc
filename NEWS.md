@@ -1,3 +1,560 @@
+# nmfkc 1.0.6 (2026-11-30)
+
+## `nmfkc.ar.latent.inference()`: one-sided p-values for the entries of `G_d` by default
+
+New option `G.p.side = "one.sided"` (default) or `"two.sided"`, as `C.p.side`
+of `nmfkc.inference()`. Up to 1.0.6 only the two-sided p was reported. The
+default is now one-sided because `G_d = Theta_d X >= 0`, so `H0: G = 0` has
+only the alternative `G > 0`. The two-sided
+`min(1, 2 min(p1, 1 - p1))`, with `p1 = P*(G* >= 2 G)`, also uses the lower
+tail `1 - p1`, which is about `G < 0`. At the boundary the replicates pile up
+above the estimate, so that tail is small and the two-sided p comes out small
+(0 for an estimate of exactly 0); in one data set a coefficient estimated at
+1e-43 had a one-sided p of 0.83 and a two-sided p of 0.34 (the same formula in
+`nmfkc.inference()`). The two-sided p is kept for fits with negative entries. **The `G.p.value` of earlier results
+changes** unless `G.p.side = "two.sided"` is given; everything else is the
+same. `print()` names the side.
+
+## `nmfkc.inference(method = "refit.basis")`: the basis re-estimated in every replicate
+
+`method = "refit"` holds the basis `X` fixed, so its intervals are
+conditional on `X`. The new `method = "refit.basis"` draws the same
+replicates (the same multipliers, `wild.unit`, `wild.dist`) and re-fits the
+whole model in each of them with the estimator of the original fit, so the
+uncertainty of `X` enters the intervals of `C`.
+
+- The bases of a replicate are matched to the original ones by the
+  permutation that brings its `X` closest in squared distance (all
+  permutations up to six bases, greedily beyond), as in
+  `nmfkc.ar.latent.inference()`. The matching is now one internal function
+  shared by the two.
+- SE, percentile CI and the basic-bootstrap p-value `P*(c* >= 2 c)` are formed
+  as under `"refit"` (`C.p.side` one- or two-sided).
+- A permutation is all that is undone. When the factorization is not unique
+  up to a permutation (`identified.approx = FALSE`) a warning says that the
+  intervals of `C` are descriptive.
+- The re-fits take `method` and `X.restriction` from the fit. Other
+  arguments of its call (`X.init`, penalties, ...) are passed through
+  `refit.args`; a warning names those seen in the call but not passed (the
+  rule of `nmfkc.ar.latent.inference()`, now shared).
+- `refit.info` reports failed re-fits, the share of `Y*` clipped at 0 and how
+  often each permutation matched the bases.
+
+New option `cores` for `"refit"` and `"refit.basis"`: the re-fits run in
+parallel. The multipliers are drawn first, in the order of the sequential
+loop, so the draws do not depend on `cores`. With one core the code path is
+the one of before, and `"onestep"`, `"refit"` and
+`nmfkc.ar.latent.inference()` give the same results as before.
+
+## New `nmfkc.net.consensus()`: consensus clustering of the nodes of a network fit
+
+`nmfkc.net.consensus(Y, rank, type, nrun, keep.consensus, ...)` is the
+consensus-clustering stability of `nmfkc.consensus()` (Brunet et al. 2004)
+for the network models of `nmfkc.net()`. The clustered objects are the nodes.
+
+- Each run is an `nmfkc.net()` fit with its own seed, and its node clustering
+  is the fit's `X.cluster`, read from `X`. It is not read from the column
+  maxima of `B = C X'`, as in `nmfkc.consensus()`: with off-diagonal or
+  negative entries in `C`, the columns of `C X'` mix the bases.
+- The runs start from `X.init = "kmeans++"`, which differs with the seed. The
+  consensus needs starts that differ from run to run: at too small a rank,
+  which blocks are merged then changes from run to run, and the rank shows
+  as unstable. Other starts failed on 20 networks of three planted blocks
+  (10 nodes each, link probability 0.8 inside and 0.05 between blocks).
+  Counted is how often rank 3 had the largest dispersion among ranks 2 to 6,
+  with no tie:
+  - `"kmeans++"`: 19 or 20 networks for each type;
+  - `"kmeans"`, the default of `nmfkc.net()`, which keeps the best of 10
+    restarts: 3 networks. In most of the others, ranks 2 and 3 were both
+    fully stable;
+  - `"runif"`, the start of `nmfkc.consensus()`: 16 for `"bi"`, none for
+    `"tri"` and `"signed"`, whose runs stopped in poor local minima;
+  - `"nndsvd"`: 11 for `"tri"`, 12 for `"signed"`, none for `"bi"`.
+
+  With weaker blocks (0.4 and 0.15) or blocks of unequal size, no start
+  picked rank 3 reliably: stability favours small ranks. Any start can be
+  given through `X.init`.
+- The result has class `"nmfkc.consensus"` (with `type` added), so `print()`
+  and `plot()` (criteria and heatmap) are shared. The heatmap carries the node
+  names.
+- `seed`, `pac.range` and `cores` work as in `nmfkc.consensus()`. Other
+  options (`diag.exclude`, `Y.weights`, `maxit`, ...) go to `nmfkc.net()`.
+
+The three stability summaries are now computed by one internal function for
+both. `nmfkc.consensus()` gives the same results as before, bit for bit.
+
+## `nmfkc.ident()`: an algebraic check on the fitted X and C, also without covariates
+
+`nmfkc.ident(fit)` now works for every `nmfkc()` fit with
+`X.restriction = "colSums"`, with or without covariates. `Y` and `A` are needed
+only for the test, region, repair and intervals. The new component
+`algebraic` asks whether some remixing `(X T, T^-1 C)` moves the fitted
+matrices, and how far. With `A` of full row rank, the non-negativity
+constraint is on `C` itself (on `B` without covariates), so the check needs
+only `X` and `C`. It has three parts:
+
+- the sufficient condition of `summary.nmfkc()` (two-sided anchors, or
+  peeling);
+- the first-order cone of remixings, decided exactly. A non-negative
+  least-squares problem settles each direction by Farkas' lemma, and its
+  residual is a direction of the cone. The decision agreed with a
+  linear-programming solver on 399 of 400 random zero patterns. In the
+  remaining case the two differed only on three directions of size 1e-7 to
+  1e-5;
+- how far the fit moves, along the pairwise remixings
+  `x_q -> (1 - a) x_q + a x_r`, the cone directions and `ident.n` (2000)
+  random directions.
+
+It reports:
+
+- a verdict: identified, locally identified, not identified, or
+  undetermined;
+- the exact interval of `a` for each pair of bases;
+- inner bounds of the ranges of `X` and `C`.
+
+Random directions alone miss narrow sets of remixings. In a test case with
+a single possible remixing, all 2000 random directions missed it, and the
+pairwise and cone directions found it. For `rank = 2` the pairwise intervals
+reproduce the exact rectangle of the identification region.
+
+Entries at most `zero.tol = 1e-3` times their column (`X`) or row (`C`)
+maximum count as zero (a relative threshold; the sufficient condition keeps
+the rule of `summary.nmfkc()`, at most 1e-3 in absolute terms or 1% of the
+entry compared with, and does not use `zero.tol`). The check runs last, with a seed of its own. Every
+earlier component of `nmfkc.ident()` (test, region, repair, intervals) is
+bit-identical on six calls; only the `runtime` of the repaired fit differs.
+`print()` gains an "Algebraic check" block.
+
+`plot()` now draws a fit that has only the algebraic check, from its ranges.
+These ranges are inner bounds, and the legend says so. A third type is added:
+
+- `type = "B"`: one strip per basis with the columns of `C` along the axis.
+  For a fit without covariates that is one entry per sample. The default
+  when `C` has more than 12 columns. Each range is a thin black line and
+  each estimate a small red point; with `at` given (e.g. times), the
+  horizontal axis is left for `axis(1, ...)` to draw.
+- `type = "X"`: the row names are written once, left of the first panel,
+  and the estimate is a red cross as in `type = "C"`, so that many bases
+  fit side by side on a page.
+- `type = "C.prob"` and `"B.prob"`: the same with every column of `C`
+  divided by its sum, i.e. the share of each basis in a covariate, or the
+  membership probability of a sample (`B.prob` of the fit). The column
+  sums do not change under a remixing, so the ranges rescale exactly.
+  Profile intervals are not drawn on this scale. There is no `"X.prob"`,
+  because the row sums of `X` change under a remixing.
+
+New arguments:
+
+- `bases`: which bases to draw. The default is all of them, and for "B"
+  the ones that move.
+- `at`: positions of the columns.
+- `panel`: a `function(q)` called in each strip, e.g. to add period lines.
+- `col`: the colours, as a named vector with any of `range` (black),
+  `estimate` (red3), `interval` (gray55) and `shade` (gray90), e.g.
+  `col = c(estimate = "blue")`. `NA` leaves that part out (e.g.
+  `shade = NA` for no shading). The legend names a colour given by name
+  ("blue cross: estimate") and otherwise only the mark ("cross: estimate").
+  Without `col` the figures are the same as before.
+- `cex` and `lwd`: the sizes of the marks and the widths of the lines, in the
+  same form, e.g. `cex = c(estimate = 0.5)` or `lwd = c(range = 2)`. `cex`
+  takes `estimate` and `range` (the dot of a single-point range), `lwd`
+  takes `range`, `interval` and `estimate` (the strokes of the crosses). The
+  defaults depend on the type (e.g. the estimate cross is 1.6 in `"C"` and
+  0.9 in `"X"`) and are kept for the elements not given; elements that do
+  not apply to the type are ignored.
+- `rows`: for `type = "X"`, the rows of `X` to draw, by index or name
+  (e.g. `rows = 1:30`).
+
+`type = "X"` with many rows: a tick used to be drawn at every row of every
+panel, which made a black band with many rows. Up to 40 rows the names are
+written as before, and when they do not fit the height of the panel only
+every k-th row is named and ticked. Beyond 40 rows the row numbers are
+written at a few `pretty()` positions (1, 20, 40, ...). Rows without names
+are now labelled with their numbers; the labels used to be the positions
+from the bottom, so the first row was labelled with the number of rows.
+Figures with at most 40 named rows that fit are the same as before.
+
+The figures for a computed identification region are drawn as before, with
+"estimate" for "repaired estimate" in the legend.
+
+The repaired fit now carries the basis names of the fit given to
+`nmfkc.ident()` (a `prefix`, or names set by hand). When the repair kept the
+order of the bases, the estimates `X` and `C`, the repaired fit, the
+coefficient table and the labels of `plot()` had `nmfkc()`'s default names
+`Basis1, Basis2, ...`, while the region and the intervals had the fit's
+names. The anchor summary of the repaired fit (`fit$criterion$anchors`) is
+now also recomputed when the bases are reordered; it used to keep the order
+of the refit. The values are unchanged.
+
+## `*.DOT()`: node order and edge-label size, through `...`
+
+`nmfkc.DOT()` takes two display options through `...`: `Y.order` and
+`X.order` give the order in which the observation nodes (rows of `X`) and the
+basis nodes (columns of `X`) are written, by index or by name.  Only the
+written order changes -- values, labels, and edges are the same -- and
+Graphviz's `dot` layout starts from that order, so grouping the observations
+by basis, with an observation that loads on two bases placed between their
+groups, typically gives a drawing without edge crossings (on the decathlon
+data of `ade4::olympic` with `rank = 3` and `threshold = 0.095`, the 14 edges
+no longer cross).  `edge.fontsize` sets the font size of the edge labels in all
+five writers (`nmfkc.DOT()`, `nmfkc.net.DOT()`, `nmfkc.ar.DOT()`,
+`nmf.rrr.DOT()`, `nmf.ffb.DOT()`); `nmfkc.net.DOT()`, `nmfkc.ar.DOT()` and
+`nmf.rrr.DOT()` gain `...` for it.  The default stays 8, so the scripts are
+unchanged when the options are not given.  Names in `...` that a writer does
+not know are now ignored with a warning (`nmf.ffb.DOT()` used to ignore them
+silently).
+
+## `nmfre()`: `orient = "geomin"` is now the default
+
+For `rank = 3`, when the identification region of a fit has positive width,
+`nmfre()` now returns its geomin member, which defines the reported
+coefficients (as rotated loadings in exploratory factor analysis), instead of
+the point where the algorithm stopped, which depends on the start.  Nothing
+moves when the region is a point (in particular when a row of `X` pins a
+basis), for `rank <= 2`, or for `rank >= 4`, where the orientation is not
+computed; the likelihood and `X C` never change.  `orient = "none"` gives the
+previous behavior.  The examples and vignettes (`rank` 1 and 2) are unchanged.
+
+## Help of `nmfre()` and `nmfre.inference()` corrected (no code changed)
+
+- `nmfre.inference(profile = TRUE)`: the profile is computed by continuation,
+  each constrained maximization starting from the previous one.  The help no
+  longer says that other components of the identification region and
+  relabellings are never visited: the search is local, but it neither
+  certifies a global maximum nor excludes other branches.
+- `nmfre(orient = "geomin")`: rows of `X` that are all zero are left out of
+  the criterion (as the code always did), and the local search finds the
+  minimizer over the whole identification region only when the local region
+  contains it.
+- `nmfre()`: the inner loop and `C.nonneg.update` are described with the
+  `X`-step chosen by `X.update` (exact by default) instead of the semi-NMF step.
+
+## `*.rank()`: no more note about `nmf.cluster.criteria()`
+
+`nmfkc.rank()`, `nmfkc.net.rank()`, `nmfkc.signed.rank()`, `nmf.rrr.rank()`
+and `nmf.rrr.signed.rank()` no longer print the message pointing to
+`nmf.cluster.criteria()` for clustering quality (added when those criteria
+left rank selection).  The help of `nmfkc.rank()` still says so.  Nothing else
+changes.
+
+## Help of `nmfkc.inference()` corrected (no code changed)
+
+- `method = "refit"`: the bootstrap p-value follows `C.p.side` like the other
+  engines, one-sided by default.  The help used to call it two-sided.
+
+## New `nmfkc.ident()`: is the factorization unique, and what can be said if it is not?
+
+For `Y = X C A + E` with `X >= 0` (columns summing to 1), `C >= 0` and `A`
+known, every `T` with columns summing to 1, `X T >= 0` and `T^-1 C >= 0` gives the
+same fit.  `nmfkc.ident(object, Y, A)` takes an `nmfkc()` fit and returns
+
+- **an anchor test** `H(rho)` from the least-squares estimate of `Xi = X C`
+  alone (HC1 standard errors, intersection-union over candidate anchor rows
+  and columns): the off-diagonal entries and the sizes of a candidate are
+  tested one by one (Bonferroni over `Q^2`), so no ratio of estimates enters
+  a standard error; the decision at `rho` (default `0.5 / P`) and the largest
+  `rho` not rejected, `rho.max`.  The membership probability of the anchor
+  rows is reported as `pi.max` (1 exactly when `H(rho)` is not rejected),
+  from membership contrasts with the column sums of `Xi` held fixed;
+- **the identification region** (when `nrow(A) == rank`): the range of every
+  entry of `C` and `X` over all exact factorizations of the maximum
+  `Xi.hat` (row-wise non-negative least squares; the group means for
+  indicator covariates);
+- **a repaired fit**: `nmfkc()` re-run from a point of the region (the one
+  nearest to the given fit, or its centre), which stops at once at the exact
+  optimum -- a fit whose multiplicative updates stopped short of it, or in a
+  local solution, is put back on the optimum with the basis order kept;
+- **profile-likelihood intervals** for `C` (`ci = TRUE`; Gaussian errors with
+  one variance for all entries of `Y`), which contain the region and are meant
+  to cover each point of it with about the stated confidence (the whole region
+  can be covered less often; the coverage has not yet been studied by
+  simulation); `cores` runs them in parallel.
+
+`print()`, `summary()` and `plot()` methods are included.  For
+`nrow(A) > rank` only the test is computed.
+
+## `summary.nmfkc()`: anchor purity and the identification verdict instead of the separability line
+
+With the column scale of `X` fixed, `(X T, T^-1 Theta)` gives the same fit for
+every invertible `T` with `1'T = 1'`, `X T >= 0` and `T^-1 Theta >= 0`.
+Anchors in `X` alone do not make the fit unique (`X = I`,
+`Theta = [1 1; 1 2]` admits a continuum); the summary used to print a
+separability of `X` and said they did.  It now prints, in place of
+`Separability:`,
+
+```
+  Anchor purity (X):       min 0.9961 at basis 3; anchors 4/5
+  Anchor purity (C):       min 1.0000; anchors 5/5
+  Identification: not shown -- C describes this representative of the
+                  basis; another (X T, T^-1 C) may fit equally well
+```
+
+- **Anchor purity**, for `X` and for `Theta`: the smallest over the bases of
+  the largest share a basis has in a row of `X` (a column of `Theta`), the
+  basis attaining it, and how many bases have an anchor.  The shares are plain;
+  the anchors are counted by the tolerances of the verdict below (a row of `X`
+  with share at least 0.999; a column of `Theta` whose other entries are at
+  most 1e-3 or 1% of the basis's).  O(PQ + QK), computed for every fit.
+- **Identification**: the verdict that `nmfkc.inference()`, `nmf.ffb.inference()`,
+  `nmf.rrr.inference()`, `nmfre.inference()` and `nmfkc.ar.latent.inference()`
+  already give -- anchors in `X` for every basis with the rows of `Theta`
+  pinned one at a time (or the mirror route), a fixed column scale of `X`, `A`
+  of full row rank -- now also for the fit itself, with the same wording.  A
+  sufficient condition: anchors on both sides pass it, and it also passes fits
+  pinned by zeros that are not anchors.  It costs about `Q^2 K`, so it is
+  computed by `summary()` (not by `nmfkc()`, which bootstraps call many times)
+  when `Q^2 K <= 1e6`, about two seconds (`Q = 50` takes under a second at
+  `K = 100`); above that only anchors on both sides are decided.  The summary of
+  `nmfkc.inference()` prints it once, in its inference section.
+
+The values are on the fit as `criterion$anchors` (`X.anchor.purity`,
+`X.anchor.row`, `X.anchor`, `C.anchor.purity`, `C.anchor.col`, `C.anchor`,
+`anchor.both`, `A.full.rank`, `tol`) and in the summary as `anchors`,
+`identified.approx` and `identification`; objects saved earlier get them from
+`summary()` (without the rank check of `A`, which they do not record).
+**Removed:** `separability`, `anchor.purity` and `anchor.row` (in
+`fit$criterion` and in the summary, since 1.0.0); `X.anchor.purity` and
+`X.anchor.row` replace them, and code reading the old names now gets `NULL`.
+`nmfkc.ar.latent()` keeps its own `separability`.  Not printed for
+`nmfkc.net.inference()`, whose family is `(X T, T^-1 C T^-T)`.
+
+The verdict itself changes in one case: an all-zero row of `X` used to leave
+all of `X` unnormalised, so that no row could count as an anchor; the rows are
+now read as shares and the zero row is skipped.
+
+## `nmfre()`: the identification region for rank 4 and above
+
+The identification region (`C.ident.*`, `X.ident.*`, `identification`) was
+computed for `rank <= 3` only.  For `rank >= 4` the bases pinned by anchors are
+now removed one at a time: if a row of `X` is non-zero, outside the bases
+already removed, on one basis only (and, with `C.signed = FALSE`, if a column
+of `C` is), every observationally equivalent transformation keeps that basis,
+because a non-negative row of an orthogonal `O` with `O 1 = 1` is a unit
+vector.  Zeros are exact zeros (the exact updates return them for active
+constraints) unless `ident.zero.tol` is set, which makes the pinning a
+numerical diagnostic.  If at most two bases remain the region is a point up to
+relabelling; if three remain their local region is computed as for `rank = 3`;
+if 4 to 7 remain it is searched numerically (`ident.search`, `ident.dirs`,
+`ident.draws`): the ranges come from points reached along paths from the fit
+that are feasible at each step, and are approximate, not certified bounds.
+Feasible transformations found by random draws elsewhere in the family show
+that the fit is not unique globally; they are counted (`search$global.nonperm`)
+but kept out of the ranges, since they need not belong to the local region.
+`identification$method` says which (`"exact"`, `"anchors"`, `"anchors+exact"`,
+`"search"`, `"anchors+search"`, `"none"`), with `pinned` and `Q.rest`.
+`"exact"` means the arc of `rank = 3`: closed form over an arc whose ends are
+found numerically (grid and root finding), not a certified computation; the
+help now says so (it said the range over the arc "is computed exactly").  The
+geomin orientation and the profile intervals' use of the region remain for
+`rank = 3` only.  The search runs once, on the fit returned (not on every
+start, nor inside `nmfre.ecv()`).  Rank 3 and below are unchanged.
+
+## `nmfre()`: the variances start from the data
+
+**Fits change** where the old start led to a different fit.  When `sigma2` and
+`tau2` are updated and not given, they now start from the residual covariance
+of `Y` on `A`, which is `tau2 X X' + sigma2 I`: as in probabilistic PCA
+(Tipping and Bishop, 1999, JRSS B 61, 611-622), `sigma2` starts at the mean of
+its eigenvalues beyond the `rank`-th and `tau2` at U's share (the top
+eigenvalues in excess of `sigma2`) over `tr(X'X)` of the start basis
+(`variance.start` in the result).  Before, both started at 1, so lambda = 1
+whatever the scale of `Y`.  In the HS1939-based simulation of the NMF-RE paper
+(2800 samples, true lambda about 0.06) that start sent every data-driven basis
+start -- k-means, SPA, NNDSVD, k-means++, random, factor-analysis loadings,
+even the true basis -- into a degenerate fit in 509 samples, 22 starts each;
+from the new start all 509 reached the fit started at the truth (2 x NLL
+higher by 6 to several hundred) and the other samples the same fit as before.
+On the package's examples (HS, college, Orthodont, topic, OD-HUB) the fits are
+the same and up to four times faster.  `sigma2 = 1, tau2 = 1` reproduces the
+old start.
+
+Bug fix: `sigma2.update = FALSE` without `sigma2` held sigma2 at `FALSE`, i.e.
+at the floor 1e-12, because `extra_args$sigma2` matched `sigma2.update`
+partially (likewise `tau2` / `tau2.update`, and `orient` / `orient.eps`).
+These arguments are now matched exactly.
+
+## `nmfre()`: `X.init = "mix2"` is the default start
+
+**Fits change** where the k-means start was not the better one.  By default
+`nmfre()` now fits from the k-means start (`seed`) and from the SPA start and
+keeps the smaller marginal NLL; while the kept fit is degenerate (two bases
+merging, see `$degeneracy`) it refits from k-means starts with seeds
+`seed + 1`, `seed + 2`, ... (at most `mix.restarts`, default 20) and keeps the
+smallest NLL.  There is no early stop: in the R2 simulation of the NMF-RE
+paper (2800 samples) stopping after two restarts in a row that reached the
+kept fit again would have left 24 samples at a degenerate fit up to 328 worse
+in 2 x NLL, since a later seed still found the non-degenerate one.  The fits
+are returned as `X.init.search`, and `summary()` prints the start kept and
+how far the others stopped from it; only the kept fit's messages and warnings
+are shown.  A fit takes about twice as long, and up to 22 times when every
+start ends degenerate (e.g. a rank the data do not support).
+`X.init = "kmeans"` fits once from the k-means start, as the default of 1.0.3
+and earlier did; other method names and a basis matrix fit once as before.
+With anchor rows the anchors build the start; with fewer anchor rows than
+bases the free fit uses `"mix2"`.  `nmfre.ecv()` keeps the single k-means start
+for its first round.
+
+## `nmfre()`: new argument `X.update = c("exact", "semi")`; the exact X-step is the default
+
+**Fits change**: the default X-step is now `"exact"` (below).  `X.update =
+"semi"` reproduces the fits of 1.0.3 and earlier.  On the package's examples
+(Holzinger-Swineford, college, Orthodont, inaugural-address topics, OD-HUB;
+nine starts each) `"exact"` took as long as `"semi"` or less (2 x faster on the
+first two, 0.6 s slower on the topics) and reached the same best point from
+every start, where `"semi"` stopped short of it on three of them; with
+`X.L2.ortho` / `X.L2.smooth`, which `"exact"` does not support, the default
+falls back to `"semi"` with a message.
+
+The X-step of 1.0.3 and earlier (`"semi"`) is the complete-EM semi-NMF
+multiplicative step followed by the column renormalization
+`X -> X D^-1`, `(C, U) -> (D C, D U)`.  The renormalization keeps the fitted
+mean but not the likelihood (the random-effect penalty and `tau2 X X'` change
+with the column scales), so the fit can stop slightly short of a stationary
+point: on the inaugural-address topic example (`C.signed = FALSE`) 2 x NLL
+0.47 above the constrained optimum, on the OD-HUB example 0.74.
+
+`X.update = "exact"` minimizes the X-block exactly under `X >= 0` and
+`1'X = 1'`, a convex quadratic program: given the multipliers of the column
+sums the rows decouple into small non-negative least squares (solved for all
+rows at once by trying every free set), and the multipliers solve the column-sum
+equations by a damped semismooth Newton method on the concave dual.  No
+renormalization is needed; with the exact U- and C-steps every block update is
+an exact minimization and the fit reaches the constrained optimum (topic
+example: 2 x NLL equal to direct maximization to 1e-6).  It is slower per
+iteration but needs fewer outer iterations (topic example: 8 s against 2 s;
+on Holzinger-Swineford from an SPA start, where `"semi"` took 247 s, it
+finished in about 1 s from the `"semi"` fit).  The fit records `X.update`.
+
+A `"semi"` fit now checks itself: 50 iterations of `X.update = "exact"` are
+run from it (a fraction of a second on the examples; they reach 85-98% of
+what a full `"exact"` fit gains), the decrease of 2 x NLL is stored as
+`kkt$improvement`, shown by `summary()`, and a message suggests
+`X.update = "exact"` when it exceeds `kkt.tol` (default 0.1).
+`kkt.check = FALSE` (through `...`) turns this off.
+
+## `nmfre(C.signed = FALSE)`: exact updates, so the fit reaches a stationary point
+
+With `C >= 0` the C-step used a multiplicative update acting on the positive
+part `[Y - X U]+` and the X-step one acting on `[C A + U]+`.  Neither minimizes
+the objective of its block, and their fixed points need not be stationary: on
+the inaugural-address topic example (`rank = 3`, era dummies) the fit stopped
+with every `C > 0` but a likelihood gradient in `C` of 0.02 to 0.14, and 2 x
+its marginal negative log-likelihood was 67 above the constrained optimum.
+Now, by default (`C.nonneg.update = "exact"`, through `...`):
+
+- the C-step is an exact non-negative least squares (Lawson and Hanson's
+  active-set method on the `QK x QK` normal equations), which can set entries
+  of `C` exactly to 0;
+- the X-step is the complete-EM semi-NMF step of the sign-free path.
+
+Every block update is then exact or monotone, and the fit stops at a KKT point
+of the likelihood (on the topic example all starts reach the same point, with
+three entries of `C` at 0).  `C.nonneg.update = "mu"` keeps the old updates to
+reproduce fits from 1.0.3 and earlier; the fit records which one was used
+(`C.nonneg.update`).  Results with `C.signed = TRUE` (the default) are unchanged.
+
+## `nmfre()`: identification region and an optional geomin orientation; `nmfre.inference()`: profile intervals
+
+Under the working model the fits giving the same distribution are
+`(X O, O' C)` with `O` orthogonal, `O 1 = 1` and `X O >= 0` (also `O' C >= 0`
+when `C.signed = FALSE`); `X C` is the same for all of them.  For `rank = 3`
+`nmfre()` now returns:
+
+- `C.ident.lower`, `C.ident.upper`, `C.ident.width` and `X.ident.lower`,
+  `X.ident.upper`, `X.ident.width`: the exact range of each entry of `C` and of
+  `X` over the arc of such `O` through the fit, and `identification`, a list
+  with `width` (the largest for `C`), `arc`, `full.circle` and `orient`.  A
+  width of 0 means the fit is pinned (for example by a row of `X` on one basis
+  only).  For `rank <= 2` the region is a point up to relabelling; for
+  `rank >= 4` it is not computed.
+- On request, `orient = "geomin"` (through `...`) returns the member of that
+  arc minimizing the geomin criterion on the row shares of `X` (as rotated
+  loadings in factor analysis) instead of the point where the algorithm
+  stopped; nothing moves when the region is a point, and the likelihood and
+  `X C` never change.  `orient.eps` sets the geomin epsilon (0.01).
+
+The default, `orient = "none"`, keeps the representation where the algorithm
+stopped, so the estimates do not change: on eight fits (`rank` 1 to 3, sign-free
+and non-negative `C`, with and without anchor rows, and `nmfre.inference()`) `X`,
+`C`, `U`, the variances, the likelihood and the coefficient table are
+bit-identical to 1.0.2.  `orient = "geomin"` is not the default because it
+moves `C` by the width of the region, which can be large (by 21 on a simulated
+`rank = 3` fit with a region of width 45), and with it the standard errors of
+`nmfre.inference()`.  (Changed later in this development version: the default
+is now `orient = "geomin"`; see above.)
+
+`nmfre.inference()` works on the representation it is given, keeps these
+entries, and adds its identifiability diagnostic to `identification`.  With
+`profile = TRUE` (through `...`; also `profile.which`, `profile.level`,
+`profile.step`, `profile.maxstep`) it returns `C.profile.lower`,
+`C.profile.upper`, `C.profile.reached`: profile marginal likelihood intervals
+for the entries of `C` (sign-free `C`; slow, so off by default).
+
+## `nmfre()`: a sign-free fit now starts on a `Y` with negative entries
+
+With `C.signed = TRUE` (the default) the model places no sign restriction on
+`Y` -- the semi-NMF `X`-step splits the signs -- but the initialisation called
+`nmfkc()`, which stops with "The matrix Y should be non-negative".  The basis
+is now started on `Y` shifted by `-min(Y)`, and `C` by the exact sign-free least
+squares `(X'X)^{-1} X' Y A' (A A')^{-1}` on the original `Y`, so the shift does
+not enter `C`.  The fit itself always uses the original `Y`.  Nothing changes
+when `Y >= 0`, when both `X.init` and `C.init` are given, or with
+`C.signed = FALSE` (which still needs `Y >= 0`).
+
+## `nmfre()`: `X.anchor = "spa"` on a `Y` with negative entries
+
+`X.anchor = "spa"` ran SPA on `Y` itself and stopped ("SPA needs a non-negative
+Y"), while `X.init = "spa"` ran it on the shifted `Y` of the initialisation.
+The anchor rows are now chosen, and the anchored start is built, on that same
+shifted `Y`.  The shift is a device for the start: with negative entries the
+rows chosen are only approximately those of the non-negative case.
+
+## `nmfre()`: fewer anchor rows than bases
+
+`X.anchor` may now give fewer rows than `rank` (indices or row names).  They
+anchor the first bases only -- row `X.anchor[q]` carries basis `q` alone --
+and the other bases are free.  Which basis an anchor row belongs to is part of
+the estimate and is chosen by likelihood: a free fit (from `X.init` if given,
+else the better of the default start and `X.init = "spa"`), a refit from it for
+every assignment of the anchor rows to bases, and the refit with the smallest
+marginal NLL.  The search is returned as `X.anchor.search`, and the free fit's
+marginal NLL as `nll.free`, so `min(X.anchor.search$nll) - nll.free` is what the
+anchors cost.  For `rank = 3` one exact anchor row already fixes the rotation
+that leaves the likelihood unchanged, so an anchor known from the design can be
+imposed without imposing anchors the data do not have.  In an HS1939-based
+simulation (only one variable is a pure indicator): the true anchor cost 0--2.4
+in marginal NLL over 24 samples and gave the true basis in all of them (a
+single fit from the k-means start, assigning the anchor by its largest share,
+put it on the wrong basis and degenerated in 9 of 24); anchoring all three
+bases on the SPA rows, which are not all anchors, cost 6--31 and biased the
+intercepts.
+
+## `nmfre()`: degeneracy diagnostic
+
+With `Q >= 3` and a signed `C`, a fit can drift along a path on which two
+columns of `X` approach each other while the corresponding rows of `C` grow
+with opposite signs: their difference then represents a direction outside the
+non-negative cone, so the fit does not settle and those rows of `C` are not
+interpretable.  In simulations (`Q = 3`) this happened in about 2 of 10
+samples, and such fits usually had a clearly lower marginal likelihood than a
+non-degenerate fit from another start (`X.init = "spa"`): the algorithm had
+been trapped.  The fit now returns `degeneracy`: `max.cosine` (the largest
+cosine similarity between two columns of `X`) and its `pair`, `cancellation`
+(`max_k sum_q |c_qk| / ||X c_.k||_1`), `kappa.X`, and `flag`
+(`max.cosine >= 0.9` or `cancellation >= 5`); `summary()` prints a line when
+`flag` is `TRUE`, suggesting a refit from another start.  The thresholds were
+set on two simulation designs (non-degenerate fits: cosine 0.55--0.83,
+cancellation 1.9--3.8; degenerate: cosine 0.89--0.995, cancellation
+5.5--680), so read the measures as well.  The model and the estimates are
+unchanged.
+
+## `summary()`: `Factor variance share` is now labelled `Effective rank index`
+
+The value (`criterion$effective.rank.index`) is unchanged.  The new label ties
+it to the `Effective Rank` line it rescales and to the `eff.rank` line of the
+`nmfkc.rank()` plot, and the note reads "0 = no more even than a random split,
+1 = even across bases".
+
 # nmfkc 1.0.2 (2026-10-29)
 
 ## `nmfkc.inference(method = "refit")`: one multiplier per column by default
