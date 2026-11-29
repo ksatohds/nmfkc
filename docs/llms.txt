@@ -164,11 +164,11 @@ linearize instead of re-fitting and are not affected.
 
 - Satoh, K. (2026). Applying Non-negative Matrix Factorization with
   Covariates to the Longitudinal Data as Growth Curve Model. *American
-  Journal of Mathematical and Management Sciences*. In press. Preprint
-  arXiv:2403.05359. <https://arxiv.org/abs/2403.05359>
-- Satoh, K. (2025). Applying non-negative Matrix Factorization with
+  Journal of Mathematical and Management Sciences*, 45(3), 243–263.
+  <https://doi.org/10.1080/01966324.2026.2740470>
+- Satoh, K. (2026). Applying non-negative Matrix Factorization with
   Covariates to Multivariate Time Series Data as a Vector Autoregression
-  Model. *Japanese Journal of Statistics and Data Science*.
+  Model. *Japanese Journal of Statistics and Data Science*, 9(1), 79–97.
   <https://doi.org/10.1007/s42081-025-00314-0>
 - Satoh, K. (2026). Applying non-negative matrix factorization with
   covariates to label matrix for classification. *Japanese Journal of
@@ -350,6 +350,10 @@ linearize instead of re-fitting and are not affected.
 - [`nmfkc.ecv()`](https://ksatohds.github.io/nmfkc/reference/nmfkc.ecv.md)
   : Perform Element-wise Cross-Validation (Wold's CV)
 
+- [`nmfkc.ident()`](https://ksatohds.github.io/nmfkc/reference/nmfkc.ident.md)
+  : Identifiability of an nmfkc fit: test, identification region, repair
+  and intervals
+
 - [`nmfkc.inference()`](https://ksatohds.github.io/nmfkc/reference/nmfkc.inference.md)
   : Statistical inference for the parameter matrix C (Theta)
 
@@ -375,6 +379,9 @@ linearize instead of re-fitting and are not affected.
 
 - [`nmfkc.net()`](https://ksatohds.github.io/nmfkc/reference/nmfkc.net.md)
   : Symmetric NMF for networks (tri / bi / signed)
+
+- [`nmfkc.net.consensus()`](https://ksatohds.github.io/nmfkc/reference/nmfkc.net.consensus.md)
+  : Consensus-clustering rank selection for nmfkc.net (Brunet 2004)
 
 - [`nmfkc.net.ecv()`](https://ksatohds.github.io/nmfkc/reference/nmfkc.net.ecv.md)
   : Element-wise cross-validation for nmfkc.net (upper-triangle folds)
@@ -472,6 +479,10 @@ linearize instead of re-fitting and are not affected.
 
 - [`plot(`*`<nmfkc.consensus>`*`)`](https://ksatohds.github.io/nmfkc/reference/plot.nmfkc.consensus.md)
   : Plot a consensus rank-selection (nmfkc.consensus) object
+
+- [`plot(`*`<nmfkc.ident>`*`)`](https://ksatohds.github.io/nmfkc/reference/plot.nmfkc.ident.md)
+  : Plot the identification region and intervals of an nmfkc.ident
+  object
 
 - [`plot(`*`<nmfkc.signed>`*`)`](https://ksatohds.github.io/nmfkc/reference/plot.nmfkc.signed.md)
   : Plot method for nmfkc.signed (convergence)
@@ -593,6 +604,9 @@ linearize instead of re-fitting and are not affected.
   :
 
   Summary method for objects of class `nmfkc`
+
+- [`summary(`*`<nmfkc.ident>`*`)`](https://ksatohds.github.io/nmfkc/reference/summary.nmfkc.ident.md)
+  : Summary of an nmfkc.ident object
 
 - [`summary(`*`<nmfkc.inference>`*`)`](https://ksatohds.github.io/nmfkc/reference/summary.nmfkc.inference.md)
   : Summary method for nmfkc.inference objects

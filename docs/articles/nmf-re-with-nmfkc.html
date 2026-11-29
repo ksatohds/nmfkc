@@ -29,7 +29,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">nmfkc</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.6</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -251,10 +251,12 @@ in a separate inference step (Section 2.2), mirroring the
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">res</span><span class="op">)</span></span>
 <span><span class="co">#&gt; NMF-RE: Y(4,27) = X(4,1) [C(1,2) A + U(1,27)]</span></span>
-<span><span class="co">#&gt; Iterations: 41 / 5000 (converged)  epsilon = 1e-05  outer 20 / 500</span></span>
+<span><span class="co">#&gt; Iterations: 24 / 5000 (converged)  epsilon = 1e-05  outer 12 / 500</span></span>
 <span><span class="co">#&gt; R-squared (cor^2):    0.8246 (XB+blup), 0.4167 (XB)</span></span>
 <span><span class="co">#&gt; R-squared (uncentered):     0.9974 (XB+blup), 0.9915 (XB)</span></span>
 <span><span class="co">#&gt; R-squared (centered): 0.7594 (XB+blup), 0.2134 (XB)</span></span>
+<span><span class="co">#&gt; Starts (mix2):        kept k-means seed 1 of 2 fits (k-means, SPA); the other reaches the same likelihood</span></span>
+<span><span class="co">#&gt; Identification region: a point up to relabelling of the bases (Q &lt;= 2)</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Variance components:</span></span>
 <span><span class="co">#&gt;   sigma2 = 1.933  (residual)</span></span>
@@ -320,10 +322,12 @@ so <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">sum
 <code class="sourceCode R"><span><span class="va">res</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/nmfre.inference.html">nmfre.inference</a></span><span class="op">(</span><span class="va">res</span>, <span class="va">Y</span>, <span class="va">A</span>, wild.B <span class="op">=</span> <span class="fl">1000</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">res</span><span class="op">)</span></span>
 <span><span class="co">#&gt; NMF-RE: Y(4,27) = X(4,1) [C(1,2) A + U(1,27)]</span></span>
-<span><span class="co">#&gt; Iterations: 41 / 5000 (converged)  epsilon = 1e-05  outer 20 / 500</span></span>
+<span><span class="co">#&gt; Iterations: 24 / 5000 (converged)  epsilon = 1e-05  outer 12 / 500</span></span>
 <span><span class="co">#&gt; R-squared (cor^2):    0.8246 (XB+blup), 0.4167 (XB)</span></span>
 <span><span class="co">#&gt; R-squared (uncentered):     0.9974 (XB+blup), 0.9915 (XB)</span></span>
 <span><span class="co">#&gt; R-squared (centered): 0.7594 (XB+blup), 0.2134 (XB)</span></span>
+<span><span class="co">#&gt; Starts (mix2):        kept k-means seed 1 of 2 fits (k-means, SPA); the other reaches the same likelihood</span></span>
+<span><span class="co">#&gt; Identification region: a point up to relabelling of the bases (Q &lt;= 2)</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Variance components:</span></span>
 <span><span class="co">#&gt;   sigma2 = 1.933  (residual)</span></span>
@@ -334,8 +338,8 @@ so <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">sum
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Coefficients:</span></span>
 <span><span class="co">#&gt;                   Estimate Std. Error (Boot) z value Pr(&gt;|z|) </span></span>
-<span><span class="co">#&gt; intercept:Trend1    90.506      2.472  2.524   36.62   &lt;2e-16 ***</span></span>
-<span><span class="co">#&gt;      male:Trend1     9.423      3.057  3.070    3.08 0.002052 **</span></span>
+<span><span class="co">#&gt; intercept:Trend1    90.502      2.472  2.524   36.62   &lt;2e-16 ***</span></span>
+<span><span class="co">#&gt;      male:Trend1     9.428      3.057  3.070    3.08 0.002039 **</span></span>
 <span><span class="co">#&gt; ---</span></span>
 <span><span class="co">#&gt; Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1</span></span>
 <span><span class="co">#&gt; C (= Theta) update: sign-free (real-valued); p-values two.sided</span></span></code></pre></div>
@@ -430,11 +434,11 @@ latent temporal pattern shared across all subjects.</p>
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Basis X (temporal pattern):\n"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Basis X (temporal pattern):</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">res</span><span class="op">$</span><span class="va">X</span>, <span class="fl">4</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">#&gt;        Trend1</span></span>
-<span><span class="co">#&gt; Age 8  0.2308</span></span>
-<span><span class="co">#&gt; Age 10 0.2408</span></span>
-<span><span class="co">#&gt; Age 12 0.2567</span></span>
-<span><span class="co">#&gt; Age 14 0.2717</span></span></code></pre></div>
+<span><span class="co">#&gt;      Trend1</span></span>
+<span><span class="co">#&gt; [1,] 0.2308</span></span>
+<span><span class="co">#&gt; [2,] 0.2408</span></span>
+<span><span class="co">#&gt; [3,] 0.2567</span></span>
+<span><span class="co">#&gt; [4,] 0.2717</span></span></code></pre></div>
 <p>Since <code>rank = 1</code>, there is one basis vector. Its shape
 shows how the latent factor manifests across the four ages. The column
 is normalized to sum to 1.</p>
@@ -449,7 +453,7 @@ element) maps covariates to latent scores:</p>
 <span><span class="co">#&gt; Coefficient matrix (Theta):</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">res</span><span class="op">$</span><span class="va">C</span>, <span class="fl">4</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt;        intercept   male</span></span>
-<span><span class="co">#&gt; Trend1   90.5058 9.4227</span></span></code></pre></div>
+<span><span class="co">#&gt; Trend1   90.5022 9.4285</span></span></code></pre></div>
 <ul>
 <li>
 <code>intercept</code>: Baseline level of the latent trend for
@@ -494,7 +498,7 @@ this implies the familiar sum-to-zero centering of each row of <span class="math
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Converged:"</span>, <span class="va">res</span><span class="op">$</span><span class="va">converged</span>, <span class="st">"\n"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Converged: TRUE</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Iterations:"</span>, <span class="va">res</span><span class="op">$</span><span class="va">iter</span>, <span class="st">"\n"</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Iterations: 41</span></span>
+<span><span class="co">#&gt; Iterations: 24</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Stop reason:"</span>, <span class="va">res</span><span class="op">$</span><span class="va">stop.reason</span>, <span class="st">"\n"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Stop reason: outer_lambda</span></span></code></pre></div>
 <p><code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code> shows the <strong>marginal negative
@@ -518,7 +522,7 @@ illustrating convergence.</p>
 <span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Mean absolute residual (BLUP):"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">abs</a></span><span class="op">(</span><span class="va">residuals</span><span class="op">)</span><span class="op">)</span>, <span class="fl">4</span><span class="op">)</span>, <span class="st">"\n"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Mean absolute residual (BLUP): 0.8799</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Mean absolute residual (fixed):"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">abs</a></span><span class="op">(</span><span class="va">Y</span> <span class="op">-</span> <span class="va">res</span><span class="op">$</span><span class="va">XB</span><span class="op">)</span><span class="op">)</span>, <span class="fl">4</span><span class="op">)</span>, <span class="st">"\n"</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Mean absolute residual (fixed): 1.759</span></span>
+<span><span class="co">#&gt; Mean absolute residual (fixed): 1.7591</span></span>
 <span></span>
 <span><span class="co"># Fitted vs Observed</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/vector.html" class="external-link">as.vector</a></span><span class="op">(</span><span class="va">Y</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/vector.html" class="external-link">as.vector</a></span><span class="op">(</span><span class="va">res</span><span class="op">$</span><span class="va">XB.blup</span><span class="op">)</span>,</span>
@@ -568,9 +572,9 @@ sidedness:</p>
 <div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># coefficient table from the inference object built in Section 2.2</span></span>
 <span><span class="va">res</span><span class="op">$</span><span class="va">coefficients</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Basis"</span>, <span class="st">"Covariate"</span>, <span class="st">"Estimate"</span>, <span class="st">"SE"</span>, <span class="st">"p_value"</span><span class="op">)</span><span class="op">]</span></span>
-<span><span class="co">#&gt;    Basis Covariate  Estimate       SE     p_value</span></span>
-<span><span class="co">#&gt; 1 Trend1 intercept 90.505774 2.471719 0.000000000</span></span>
-<span><span class="co">#&gt; 2 Trend1      male  9.422697 3.056691 0.002051691</span></span></code></pre></div>
+<span><span class="co">#&gt;    Basis Covariate Estimate       SE     p_value</span></span>
+<span><span class="co">#&gt; 1 Trend1 intercept 90.50221 2.471717 0.000000000</span></span>
+<span><span class="co">#&gt; 2 Trend1      male  9.42847 3.056689 0.002038692</span></span></code></pre></div>
 <div class="section level3">
 <h3 id="visualization-with-nmfkc-dot">Visualization with <code>nmfkc.DOT()</code><a class="anchor" aria-label="anchor" href="#visualization-with-nmfkc-dot"></a>
 </h3>
@@ -599,9 +603,9 @@ positive-part multiplicative rule and inference switches to a one-sided
 <span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"P-value side   :"</span>, <span class="va">res_nn</span><span class="op">$</span><span class="va">C.p.side</span>, <span class="st">"\n"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; P-value side   : one.sided</span></span>
 <span><span class="va">res_nn</span><span class="op">$</span><span class="va">coefficients</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Basis"</span>, <span class="st">"Covariate"</span>, <span class="st">"Estimate"</span>, <span class="st">"SE"</span>, <span class="st">"p_value"</span><span class="op">)</span><span class="op">]</span></span>
-<span><span class="co">#&gt;    Basis Covariate  Estimate       SE       p_value</span></span>
-<span><span class="co">#&gt; 1 Trend1 intercept 90.431326 2.460762 5.959241e-296</span></span>
-<span><span class="co">#&gt; 2 Trend1      male  9.543432 3.043119  8.561451e-04</span></span></code></pre></div>
+<span><span class="co">#&gt;    Basis Covariate Estimate       SE       p_value</span></span>
+<span><span class="co">#&gt; 1 Trend1 intercept 90.50221 2.471717 8.218285e-294</span></span>
+<span><span class="co">#&gt; 2 Trend1      male  9.42847 3.056689  1.019346e-03</span></span></code></pre></div>
 <p>For the Orthodont data the male effect is positive, so the sign-free
 and non-negative fits agree on its direction; the difference matters
 when an effect is genuinely negative (the non-negative variant clips it

@@ -67,6 +67,25 @@ nmfre.inference(object, Y, A = NULL, wild.bootstrap = TRUE, ...)
 
   :   Logical. Default is `FALSE`.
 
+  `profile`
+
+  :   Logical. If `TRUE`, also computes profile-likelihood intervals for
+      the entries of \\C\\ (sign-free \\C\\ only). Default `FALSE`: each
+      entry needs a sequence of constrained refits.
+
+  `profile.which`
+
+  :   Entries of \\vec(C)\\ to profile. Default all.
+
+  `profile.level`
+
+  :   Level of the profile intervals. Default 0.95.
+
+  `profile.step`, `profile.maxstep`
+
+  :   Step, in standard errors, and number of steps of the outward
+      search. Defaults 0.25 and 24.
+
 ## Value
 
 The input `object` with additional inference components:
@@ -120,8 +139,40 @@ The input `object` with additional inference components:
 - identification:
 
   The parts of the diagnostic, plus `by.assumption` (the isotropic
-  argument above holds, with \\\tau^2\>0\\) and, for a signed \\C\\,
-  `note`.
+  argument above holds, with \\\tau^2\>0\\: \\Q\le2\\, an anchor row on
+  every basis, or, for \\Q=3\\, an identification region computed by
+  [`nmfre`](https://ksatohds.github.io/nmfkc/reference/nmfre.md) that is
+  a point) and `note`: for a signed \\C\\, and for \\C\ge0\\ when
+  non-negativity alone does not pin the factorization but the isotropic
+  random effects do. The identification-region entries that
+  [`nmfre`](https://ksatohds.github.io/nmfkc/reference/nmfre.md) put in
+  this list (`width`, `arc`, `full.circle`, `orient`) are kept.
+
+- C.profile.lower, C.profile.upper, C.profile.reached:
+
+  With `profile = TRUE`: profile-likelihood interval of each entry of
+  \\C\\ (Q x K matrices, `NA` for entries not profiled) and whether the
+  level was crossed on both sides.
+
+## Details
+
+Inference is on the representation returned by
+[`nmfre`](https://ksatohds.github.io/nmfkc/reference/nmfre.md) (by
+default the geomin member of its identification region; with
+`orient = "none"` the point where its algorithm stopped; see there). Its
+`C.ident.*` and `X.ident.*` ranges are kept.
+
+**Profile intervals.** With `profile = TRUE`, for each entry the profile
+marginal likelihood is followed outward from the end of its
+identification region until twice the drop exceeds the \\\chi^2_1\\
+quantile; the interval is the level set. The profile is computed by
+continuation: the entry moves outward in steps of `profile.step`
+standard errors, and each constrained maximization (BFGS) starts from
+the previous solution. The search is local, which is meant to keep it
+away from other components of the region and from relabellings (they
+attain the same maximum), but it neither certifies a global maximum nor
+excludes other branches. `C.profile.reached` records whether the level
+was crossed on both sides within `profile.maxstep` steps.
 
 ## References
 
@@ -144,9 +195,9 @@ res <- nmfre(Y, A, rank = 1, wild.bootstrap = FALSE)
 res2 <- nmfre.inference(res, Y, A)
 res2$coefficients
 #>    Basis Covariate   Estimate        SE       BSE   z_value     p_value
-#> 1 Basis1 intercept -17.579095 5.5981348 5.5578503 -3.140170 0.001688498
-#> 2 Basis1     speed   3.932409 0.4027284 0.3937048  9.764418 0.000000000
+#> 1 Basis1 intercept -17.570504 5.5981358 5.5578513 -3.138635 0.001697369
+#> 2 Basis1     speed   3.931909 0.4027285 0.3937048  9.763174 0.000000000
 #>       CI_low   CI_high
-#> 1 -28.482843 -6.692752
-#> 2   3.171203  4.772687
+#> 1 -28.474254 -6.684159
+#> 2   3.170702  4.772187
 ```

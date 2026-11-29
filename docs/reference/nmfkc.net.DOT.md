@@ -36,7 +36,8 @@ nmfkc.net.DOT(
   cluster.box = c("none", "normal", "faint", "invisible"),
   layout = c("neato", "fdp", "twopi", "circo", "dot"),
   X.color = NULL,
-  Y.cluster = c("soft", "hard")
+  Y.cluster = c("soft", "hard"),
+  ...
 )
 ```
 
@@ -159,6 +160,11 @@ nmfkc.net.DOT(
 
   Coloring mode for outer nodes: `"soft"` (weighted mix) or `"hard"`
   (most probable basis color).
+
+- ...:
+
+  Display option `edge.fontsize`: font size of the edge labels (default
+  8). Other names are ignored with a warning.
 
 ## Value
 

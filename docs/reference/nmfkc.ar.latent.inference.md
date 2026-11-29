@@ -58,6 +58,11 @@ nmfkc.ar.latent.inference(object, Y, A, ...)
 
   :   Seed for the bootstrap. Default 123.
 
+  `G.p.side`
+
+  :   `"one.sided"` (default) or `"two.sided"` p-values for the entries
+      of \\G_d\\ (see Details; two-sided up to 1.0.6).
+
   `fit`
 
   :   The fitted `"nmfkc"` object. Only needed when `object` does not
@@ -126,6 +131,10 @@ An object of class `"nmfkc.ar.latent.inference"`: a list with
 - G, G.se, G.ci.lower, G.ci.upper, G.p.value:
 
   The same quantities as lists of \\Q\times Q\\ matrices, one per lag.
+
+- G.p.side:
+
+  `"one.sided"` or `"two.sided"`: the p-values above.
 
 - spectral.radius:
 
@@ -298,8 +307,15 @@ the lagged design itself stays fixed (see below).
 **Bootstrap p-values invert the centred distribution.** Every replicate
 of a non-negative coefficient is \\\ge 0\\, so comparing the raw
 replicates with zero would return \\p = 0\\ for every entry. The
-reported `G.p.value` is the basic-bootstrap two-sided \\p\\ obtained
-from \\P^\ast(\hat G^\ast \ge 2\hat G)\\.
+reported `G.p.value` is the basic-bootstrap \\p\\, \\p_1 = P^\ast(\hat
+G^\ast \ge 2\hat G)\\ for \\H_0: G = 0\\. It is one-sided by default
+(`G.p.side = "one.sided"`): \\G_d = \Theta_d X \ge 0\\, so the only
+alternative is \\G \> 0\\. The two-sided \\\min(1, 2\min(p_1, 1-p_1))\\
+(the only one up to 1.0.6) also uses the lower tail \\1 - p_1\\, which
+is about \\G \< 0\\; at the boundary, where the replicates pile up above
+the estimate, that tail is small and the two-sided \\p\\ comes out small
+(0 for an estimate of exactly 0). It is kept for fits with negative
+entries.
 
 **Resampling scheme.** With \\\hat Y = X\Theta A\\ and residuals
 \\E=Y-\hat Y\\, each replicate forms \\Y^\ast=\hat Y+E\odot W\\ and
@@ -376,10 +392,10 @@ nmfkc.ar.latent.inference(lat, ar$Y, ar$A, wild.B = 50)
 #>        Basis1 Basis2
 #> Basis1  0.152  0.141
 #> Basis2  0.172  0.132
-#> p-value:
+#> p-value (one-sided, H0: G = 0 against G > 0):
 #>        Basis1 Basis2
-#> Basis1    0.2   0.28
-#> Basis2    1.0   0.64
+#> Basis1    0.1   0.14
+#> Basis2    0.5   0.32
 #> 
 #> rho(G) = 0.2573   SE = 0.1484   95% CI = [0.0707, 0.5778]
 #>   bootstrap mean = 0.3209  (bias +0.0636)

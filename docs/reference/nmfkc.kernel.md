@@ -20,8 +20,8 @@ nmfkc.kernel(
 
 Satoh, K. (2026). Applying Non-negative Matrix Factorization with
 Covariates to the Longitudinal Data as Growth Curve Model. *American
-Journal of Mathematical and Management Sciences*. In press.
-arXiv:2403.05359. <https://arxiv.org/abs/2403.05359>
+Journal of Mathematical and Management Sciences*, 45(3), 243–263.
+[doi:10.1080/01966324.2026.2740470](https://doi.org/10.1080/01966324.2026.2740470)
 
 ## Arguments
 

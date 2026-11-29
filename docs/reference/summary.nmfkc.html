@@ -15,7 +15,7 @@ runtime, fit statistics, and diagnostics."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">nmfkc</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.6</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -80,26 +80,46 @@ runtime, fit statistics, and diagnostics.</p>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>An object of class <code>summary.nmfkc</code>, containing summary statistics.
-Among them, <code>separability</code>, <code>anchor.purity</code> and
-<code>anchor.row</code>; see Details.</p>
+Among them, <code>anchors</code>, <code>identified.approx</code> and
+<code>identification</code>; see Details.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p><strong>Separability</strong> measures how close the basis is to having an anchor
-row for every basis – a row of \(X\) that carries that basis alone.  For
-each basis \(q\) take the largest share it has in any row,
-\(\max_j \tilde x_{jq} / \sum_r \tilde x_{jr}\), with \(\tilde X\) the
-basis rescaled so that its columns sum to one (so the value does not depend
-on <code>X.restriction</code>); these are <code>anchor.purity</code>, attained at rows
-<code>anchor.row</code>.  The separability is their minimum: 1 when every basis
-has a row of its own, \(1/Q\) when every row mixes all bases equally, and
-<code>NA</code> for <code>rank = 1</code>.  The same three values are stored on the fit,
-in <code>fit$criterion</code>.</p>
-<p>Anchors for every basis, together with \(\mathrm{rank}(B) = Q\), make the
-factorization unique up to scale, so a value near 1 says the solution is
-nearly unique.  A fit with <code>X.anchor</code> scores exactly 1.  The measure
-looks at \(X\) only, however: zeros in \(B\) or in \(\Theta\) can pin
-the solution as well, so a low value does not show that it is not unique.</p>
+    <p><strong>Anchors and identification.</strong>  With the column scale of \(X\)
+fixed, the fits \((XT, T^{-1}\Theta)\) give the same \(X\Theta\) for
+every invertible \(T\) with \(\mathbf 1^\top T = \mathbf 1^\top\),
+\(XT \ge 0\) and \(T^{-1}\Theta \ge 0\) (\(\Theta\) is \(C\), or
+\(B\) without covariates).  An <em>anchor row</em> of \(X\) (a row
+carrying one basis) and an <em>anchor column</em> of \(\Theta\) (a column
+non-zero for one basis) for every basis force \(T\) to be a permutation;
+anchors on one side are not enough (\(X = I_2\) with
+\(\Theta = [1\ 1;\ 1\ 2]\) has anchors in \(X\) and still a continuum
+of equivalent fits).</p>
+<p>The summary prints two lines of <em>anchor purity</em>, for \(X\) and for
+\(\Theta\): the smallest over the bases of the largest share a basis has
+in a row of \(X\) (or a column of \(\Theta\)), the basis attaining it,
+and how many bases have an anchor.  The shares are plain shares; the
+anchors are counted by the tolerances of the identification verdict: a row
+of \(X\) with share at least 0.999, a column of \(\Theta\) whose other
+entries are at most <code>1e-3</code> or at most 1\<!-- % of the basis's entry.  Then -->
+one line of <em>Identification</em>, the verdict of
+<code><a href="nmfkc.inference.html">nmfkc.inference</a></code> and the other inference functions: anchors in
+\(X\) for every basis with the rows of \(\Theta\) pinned one at a time
+(or the mirror route), a fixed column scale of \(X\), and \(A\) of full
+row rank.  It is a sufficient condition on the fit, with the size of the
+zeros it rests on (how much an equivalent fit can mix the bases); a fit
+that fails it may still be unique.  The verdict costs about \(Q^2K\) and
+is computed when \(Q^2K \le 10^6\); above that only anchors on both
+sides are decided.  The values are in <code>anchors</code> (and
+<code>fit$criterion$anchors</code>): <code>X.anchor.purity</code>, <code>X.anchor.row</code>,
+<code>X.anchor</code> (logical, per basis), <code>C.anchor.purity</code>,
+<code>C.anchor.col</code>, <code>C.anchor</code>, <code>anchor.both</code>,
+<code>A.full.rank</code> and <code>tol</code>; the verdict in <code>identified.approx</code>
+and <code>identification</code>.  With negative entries in \(\Theta\) it does
+not apply.  Up to 1.0.2 the summary printed a separability (the X side
+alone) and returned <code>separability</code>, <code>anchor.purity</code> and
+<code>anchor.row</code>; <code>X.anchor.purity</code> and <code>X.anchor.row</code> replace
+them.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

@@ -142,7 +142,6 @@ nmfkc.rank(Y, rank=1:4)
 #> 0sec
 #> Running Element-wise CV (this may take time)...
 #> Performing Element-wise CV for Q = 1,2,3,4 (5-fold)...
-#> Note: sample-clustering quality (silhouette / CPCC / dist.cor) is not part of rank selection; compute it from a list of fits with nmf.cluster.criteria().  See ?nmf.cluster.criteria
 
 # Fast run (skip ECV)
 nmfkc.rank(Y, rank=1:4, detail="fast")
@@ -154,5 +153,4 @@ nmfkc.rank(Y, rank=1:4, detail="fast")
 #> 0sec
 #> Y(4,150)~X(4,4)B(4,150)...
 #> 0sec
-#> Note: sample-clustering quality (silhouette / CPCC / dist.cor) is not part of rank selection; compute it from a list of fits with nmf.cluster.criteria().  See ?nmf.cluster.criteria
 ```

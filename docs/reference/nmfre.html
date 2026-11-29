@@ -21,7 +21,8 @@ selection without an explicit sparsity penalty. Inference on \(\Theta\)
 provides covariate-side variable selection by identifying which covariates
 significantly affect which components.
 Estimation is an outer–inner ECM: an inner loop (fixed \(\lambda\)) runs a
-ridge/BLUP update for \(U\), a complete-EM semi-NMF update for \(X\), and
+ridge/BLUP update for \(U\), an update for \(X\) (by default the exact
+minimization under the column sums; see X.update), and
 a fixed-effect update for \(\Theta\); an outer loop runs the EM M-steps for
 \((\sigma^2, \tau^2)\). The variance components are estimated from the data;
 the effective degrees of freedom \(df_U\) are reported only as a diagnostic.
@@ -44,7 +45,8 @@ selection without an explicit sparsity penalty. Inference on \(\Theta\)
 provides covariate-side variable selection by identifying which covariates
 significantly affect which components.
 Estimation is an outer–inner ECM: an inner loop (fixed \(\lambda\)) runs a
-ridge/BLUP update for \(U\), a complete-EM semi-NMF update for \(X\), and
+ridge/BLUP update for \(U\), an update for \(X\) (by default the exact
+minimization under the column sums; see X.update), and
 a fixed-effect update for \(\Theta\); an outer loop runs the EM M-steps for
 \((\sigma^2, \tau^2)\). The variance components are estimated from the data;
 the effective degrees of freedom \(df_U\) are reported only as a diagnostic.
@@ -59,7 +61,7 @@ nmfkc / nmfkc.inference split."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">nmfkc</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.6</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -115,7 +117,8 @@ selection without an explicit sparsity penalty. Inference on \(\Theta\)
 provides covariate-side variable selection by identifying which covariates
 significantly affect which components.</p>
 <p>Estimation is an outer–inner ECM: an inner loop (fixed \(\lambda\)) runs a
-ridge/BLUP update for \(U\), a complete-EM semi-NMF update for \(X\), and
+ridge/BLUP update for \(U\), an update for \(X\) (by default the exact
+minimization under the column sums; see <code>X.update</code>), and
 a fixed-effect update for \(\Theta\); an outer loop runs the EM M-steps for
 \((\sigma^2, \tau^2)\). The variance components are estimated from the data;
 the effective degrees of freedom \(df_U\) are reported only as a diagnostic.</p>
@@ -132,6 +135,7 @@ standard errors for \(\Theta\) are obtained separately with
 <span>  A <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  rank <span class="op">=</span> <span class="fl">2</span>,</span>
 <span>  C.signed <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  X.update <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"exact"</span>, <span class="st">"semi"</span><span class="op">)</span>,</span>
 <span>  epsilon <span class="op">=</span> <span class="fl">1e-05</span>,</span>
 <span>  maxit <span class="op">=</span> <span class="fl">5000</span>,</span>
 <span>  <span class="va">...</span></span>
@@ -160,12 +164,31 @@ For backward compatibility, <code>Q</code> is accepted via <code>...</code>.</p>
 (\(= \Theta\) in the paper) are sign-free; the single switch that selects
 the whole estimation scheme. <code>TRUE</code> (default, recommended, matches the
 paper) treats \(C\) as real-valued and updates it by exact least squares,
-with the basis \(X\) estimated by the complete-EM semi-NMF step and a
-two-sided test (interior null). <code>FALSE</code> constrains \(C \ge 0\) via a
-multiplicative update, with \(X\) estimated by the positive-part
-multiplicative update and a one-sided test (boundary null). The basis
-\(X\) is always non-negative. A character value (<code>"signed"</code> /
-<code>"nonneg"</code>) is also accepted for backward compatibility.</p></dd>
+with a two-sided test (interior null). <code>FALSE</code> constrains
+\(C \ge 0\), updated by an exact non-negative least squares (see
+<code>C.nonneg.update</code> under <code>...</code>), with a one-sided test (boundary
+null). The basis \(X\) is always non-negative (see <code>X.update</code>). A
+character value (<code>"signed"</code> / <code>"nonneg"</code>) is also accepted for
+backward compatibility.</p></dd>
+
+
+<dt id="arg-x-update">X.update<a class="anchor" aria-label="anchor" href="#arg-x-update"></a></dt>
+<dd><p>The \(X\)-step.  <code>"exact"</code> (default): the
+\(X\)-block is minimized exactly under \(X\ge0\) and
+\(\mathbf 1^\top X=\mathbf 1^\top\) (a convex quadratic program, solved
+through the multipliers of the column sums), with no renormalization; with
+the exact \(U\)- and \(C\)-steps every block update is an exact
+minimization, the objective decreases monotonically and the fit stops at a
+KKT point of the likelihood.  <code>"semi"</code>: the complete-EM semi-NMF
+multiplicative step (Ding, Li and Jordan, 2010) followed by the column
+renormalization \(X\to XD^{-1}\), \((C,U)\to(DC,DU)\), which keeps the
+fitted mean but not the likelihood, so the fit can stop short of a
+stationary point; the default of nmfkc 1.0.3 and earlier, kept to reproduce
+those fits.  On the package's examples <code>"exact"</code> took as long as
+<code>"semi"</code> or less and reached the same best point from every start.  A
+<code>"semi"</code> fit checks how far it is from a stationary point
+(<code>kkt.check</code> under <code>...</code>).  <code>"exact"</code> is not available with
+<code>X.L2.ortho</code> or <code>X.L2.smooth</code>.</p></dd>
 
 
 <dt id="arg-epsilon">epsilon<a class="anchor" aria-label="anchor" href="#arg-epsilon"></a></dt>
@@ -182,27 +205,83 @@ warning is emitted so users notice unconverged fits.</p></dd>
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
 <dd><p>Additional arguments for initialization, variance control, dfU control,
-optimization, and inference settings.</p><ul><li><p><code>X.init</code>: Initial basis matrix (P x Q), or <code>NULL</code>.
-When <code>NULL</code>, <code><a href="nmfkc.html">nmfkc</a></code> is called internally to generate initial values.
-A method name (<code>"kmeans"</code>, <code>"nndsvd"</code>, <code>"spa"</code>, ...)
-is forwarded to that <code><a href="nmfkc.html">nmfkc()</a></code> initialization.</p></li>
+optimization, and inference settings.</p><ul><li><p><code>X.init</code>: Start of the basis.  <code>"mix2"</code> (default; also
+<code>NULL</code>): fit from the k-means start and from the SPA start and
+keep the smaller marginal NLL; while the kept fit is degenerate (see
+<code>degeneracy</code> in the return value), refit from k-means starts with
+seeds <code>seed + 1</code>, <code>seed + 2</code>, ... (at most
+<code>mix.restarts</code>, default 20) and keep the smallest NLL.  The fits
+are returned as <code>X.init.search</code>; only the kept fit's messages and
+warnings are shown.  This takes about twice the time of one fit, and
+up to 22 times when every start ends degenerate (e.g. a rank the data
+do not support).
+A method name (<code>"kmeans"</code>, <code>"spa"</code>, <code>"nndsvd"</code>,
+<code>"kmeans++"</code>, ...) fits once from that start of
+<code><a href="nmfkc.html">nmfkc</a></code> (<code>"kmeans"</code> is the single start of nmfkc
+1.0.3 and earlier); a basis matrix (P x Q) is used as given.  With
+<code>X.anchor</code> the anchors build the start instead.</p></li>
+<li><p><code>mix.restarts</code>: Most k-means restarts after a degenerate fit
+with <code>X.init = "mix2"</code> (default 20; 0 for none).</p></li>
 <li><p><code>X.anchor</code>: anchor rows of \(X\), imposed as in
 <code><a href="nmfkc.html">nmfkc</a></code>: <code>NULL</code> (default), <code>"spa"</code>, or one row
 of <code>Y</code> per basis.  The zeros are kept for the whole fit, including
 through the floor this function applies to \(X\).  There is no
 <code>rank &lt;= nrow(A)</code> limit here: the random effects give the scores
-full rank.  The rows used are returned as <code>X.anchor</code>.</p></li>
+full rank.  The rows used are returned as <code>X.anchor</code>.
+Fewer rows than bases (indices or row names) anchor the first bases
+only: row <code>X.anchor[q]</code> carries basis <code>q</code> alone and the
+other bases are free.  Which basis an anchor row belongs to is then
+chosen by likelihood: a free fit (from <code>X.init</code>, by default
+<code>"mix2"</code>), a refit from
+it for every assignment of the anchor rows to bases (<code>rank</code> refits
+for one anchor row), and the refit with the smallest marginal NLL.  The
+search is returned as <code>X.anchor.search</code> and the free fit's
+marginal NLL as <code>nll.free</code>; their difference is the cost of the
+anchors.  For <code>rank = 3</code> one exact anchor row already fixes the
+rotation that leaves the likelihood unchanged, so impose only anchors
+the design supports.  With <code>C.signed = TRUE</code> and a <code>Y</code> with
+negative entries, <code>"spa"</code> chooses the rows on <code>Y - min(Y)</code>,
+the same shifted <code>Y</code> the initialisation sees (as
+<code>X.init = "spa"</code> does); the shift is a device for the start, so
+the rows chosen are then only approximately those of the
+non-negative case.</p></li>
 <li><p><code>C.init</code>: Initial coefficient matrix (Q x K), or <code>NULL</code>.
 When <code>NULL</code>, <code><a href="nmfkc.html">nmfkc</a></code> is called internally to generate initial values.</p></li>
 <li><p><code>U.init</code>: Initial random effects matrix (Q x N), or <code>NULL</code> (all zeros).</p></li>
 <li><p><code>prefix</code>: Prefix for basis names (default <code>"Basis"</code>).</p></li>
-<li><p><code>sigma2</code>: Initial residual variance (default 1).</p></li>
+<li><p><code>sigma2</code>: Initial residual variance.  By default (when
+\(\sigma^2\) is updated) it starts from the residual covariance of
+\(Y\) on \(A\), \(\tau^2 XX' + \sigma^2 I\), as in probabilistic
+PCA: \(\sigma^2\) at the mean of its eigenvalues beyond the
+\(Q\)-th, \(\tau^2\) at U's share (the top \(Q\) eigenvalues in
+excess of \(\sigma^2\)) over \(\mathrm{tr}(X'X)\) of the start
+basis.  Returned as <code>variance.start</code>.  nmfkc 1.0.3 and earlier
+started at \(\sigma^2 = \tau^2 = 1\) (\(\lambda = 1\) whatever the
+scale of \(Y\)), from which data-driven starts could fall into a
+degenerate fit; give <code>sigma2 = 1, tau2 = 1</code> to reproduce them.
+With <code>sigma2.update = FALSE</code> the default stays 1.</p></li>
 <li><p><code>sigma2.update</code>: Logical. Update \(\sigma^2\) during iterations (default <code>TRUE</code>).</p></li>
-<li><p><code>tau2</code>: Initial random effect variance (default 1).</p></li>
+<li><p><code>tau2</code>: Initial random effect variance (default: from the
+residual covariance, see <code>sigma2</code>; 1 with <code>tau2.update = FALSE</code>).</p></li>
 <li><p><code>tau2.update</code>: Logical. Update \(\tau^2\) by moment matching (default <code>TRUE</code>).</p></li>
 <li><p><code>x.postvar</code>: Logical. Include the posterior-variance term in
-the semi-NMF \(X\)-step (default <code>TRUE</code>; advanced). Applies only
-to the sign-free / semi-NMF path (<code>C.signed = TRUE</code>).</p></li>
+the \(X\)-step (default <code>TRUE</code>; advanced). Applies to every
+\(X\)-step except the positive-part multiplicative one used with
+<code>C.nonneg.update = "mu"</code> and <code>X.update = "semi"</code>.</p></li>
+<li><p><code>kkt.check</code>: Logical (default <code>TRUE</code>).  With
+<code>X.update = "semi"</code>, run 50 iterations of <code>X.update = "exact"</code>
+from the fit and record the decrease of \(2\times\)NLL as
+<code>kkt$improvement</code>; a message suggests <code>X.update = "exact"</code>
+when it exceeds <code>kkt.tol</code> (default 0.1).  Skipped with anchor rows
+and with the \(X\) penalties.</p></li>
+<li><p><code>C.nonneg.update</code>: Updates used with <code>C.signed = FALSE</code>.
+<code>"exact"</code> (default): the \(C\)-step is an exact non-negative
+least squares (Lawson and Hanson's active-set method) and the
+\(X\)-step is that of the sign-free path (<code>X.update</code>), so every block
+update is exact or monotone and the fit stops at a KKT point of the
+likelihood.  <code>"mu"</code>: the positive-part multiplicative updates of
+nmfkc 1.0.3 and earlier, kept to reproduce those fits; their fixed
+points need not be stationary.</p></li>
 <li><p><code>X.L2.smooth</code>: Non-negative row-smoothness penalty on the
 basis \(X\) (default 0), adding
 \((\lambda/2)\,\mathrm{tr}(X^\top L X)\) with \(L\) the path-graph
@@ -217,7 +296,8 @@ random-effect variance updates unchanged.</p></li>
 (default 0), adding \(\lambda\lVert C\rVert^2\).  A Gaussian prior on
 the fixed effects; for <code>C.signed = TRUE</code> the \(C\)-step stays a
 closed-form Sylvester ridge-LS solve, for <code>C.signed = FALSE</code> it is
-added to the multiplicative-update denominator.</p></li>
+added to the non-negative least squares (or, with
+<code>C.nonneg.update = "mu"</code>, to the multiplicative-update denominator).</p></li>
 <li><p><code>dfU.control</code>: Deprecated and inert. The algorithm imposes no
 cap on \(df_U\) (<code>"off"</code>, the only behaviour); \(df_U\) is
 reported as a diagnostic only.</p></li>
@@ -232,6 +312,23 @@ block-coordinate) and outer (EM variance) iterations (defaults
 <code>10000</code> and <code>500</code>).</p></li>
 <li><p><code>epsilon.outer</code>: Convergence tolerance for the outer EM loop on
 \(\lambda\) (default <code>1e-6</code>).</p></li>
+<li><p><code>orient</code>: Representation reported within the identification
+region (see the return value): <code>"geomin"</code> (default; the geomin
+member of the local region) or <code>"none"</code> (the point where the
+algorithm stopped, as up to 1.0.2).</p></li>
+<li><p><code>orient.eps</code>: \(\varepsilon\) of the geomin criterion (default 0.01).</p></li>
+<li><p><code>ident.search</code>: For \(Q\ge4\), search the identification
+region numerically when, after the bases pinned by anchors are
+removed, between 4 and 7 remain (default <code>TRUE</code>; see the return
+value).</p></li>
+<li><p><code>ident.dirs</code>, <code>ident.draws</code>: Directions followed from the
+fit and random draws over the whole family in that search (defaults
+<code>300</code> and <code>20000</code>).</p></li>
+<li><p><code>ident.zero.tol</code>: Entries of \(X\) (and of \(C\) for
+<code>C.signed = FALSE</code>) at most this value count as zeros when
+looking for anchors (default <code>0</code>: exact zeros only, which the
+exact updates return for active constraints).  A positive value makes
+the pinning a numerical diagnostic, not an exact result.</p></li>
 </ul></dd>
 
 </dl></div>
@@ -303,6 +400,32 @@ outer iterations (the penalty jumps when \(\lambda\) is updated).</p></dd>
 log-likelihood \(\ell(X,\Theta,\sigma^2,\tau^2)\) per iteration
 (random effects integrated out). This is the ECM-monotone quantity and
 is what <code><a href="plot.nmfre.html">plot.nmfre</a></code> displays.</p></dd>
+
+
+</dl><p><strong>Degeneracy diagnostic</strong></p><dl><dt><code>degeneracy</code></dt>
+<dd><p>A list for detecting a degenerate fit, in which
+two columns of \(X\) approach each other while the corresponding rows
+of \(C\) grow with opposite signs (with \(Q \ge 2\) and a signed
+\(C\): two bases suffice, so it can happen at \(Q = 2\) as well,
+e.g. when the rank exceeds what the data support; the fit does not
+settle and those rows of \(C\) are not interpretable).  In simulations such fits usually had a clearly lower
+marginal likelihood than a fit from another start, so the default
+<code>X.init = "mix2"</code> refits from other starts while <code>flag</code> is
+<code>TRUE</code> and keeps the fit with the larger likelihood:
+<code>max.cosine</code> (largest cosine similarity between two columns of
+\(X\)) and its <code>pair</code>; <code>cancellation</code>
+(\(\max_k \sum_q |c_{qk}| / \|X c_{\cdot k}\|_1\), large when a composite
+effect is a difference of large opposite terms); <code>kappa.X</code> (condition
+number of \(X\)); and <code>flag</code> (<code>max.cosine &gt;= 0.9</code> or
+<code>cancellation &gt;= 5</code>).  The thresholds were set on two simulation
+designs; read the measures as well.  <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> prints a line when
+<code>flag</code> is <code>TRUE</code>.</p></dd>
+
+<dt><code>X.init.search</code></dt>
+<dd><p>With <code>X.init = "mix2"</code>: one row per fit
+(<code>start</code>, <code>seed</code>, marginal <code>nll</code>, <code>degenerate</code>,
+<code>converged</code>, <code>chosen</code>).  <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> prints the start
+kept and how far the others stopped from it.</p></dd>
 
 
 </dl><p><strong>Effective degrees of freedom (dfU) diagnostics</strong></p><dl><dt><code>dfU</code></dt>
@@ -402,6 +525,69 @@ per-column variance attributable to the random effects.</p></dd>
 <dd><p>Logical. Whether \(C\) was sign-free (<code>TRUE</code>) or non-negative (<code>FALSE</code>).</p></dd>
 
 
+</dl><p><strong>Identification region and orientation</strong></p>
+<p>Under the working model the fits giving the same distribution are
+\((XO, O^\top\Theta)\) with \(O\) orthogonal, \(O\mathbf 1=\mathbf 1\)
+and \(XO\ge0\) (and \(O^\top\Theta\ge0\) for <code>C.signed = FALSE</code>):
+the identification region.  \(X\Theta\) is constant on it.  For
+\(Q=3\) the \(O\) form a circle, and the arc through the fit is the
+local identification region.  The ends of the arc are found numerically
+(a grid of 7200 angles refined by root finding, constraints met to
+\(10^{-10}\); an arc shorter than \(10^{-7}\) is reported as a point);
+the range of each entry of \(\Theta\) and of \(X\) over the arc is
+then computed in closed form.  A width of 0 means the fit cannot be moved
+within the region, to this resolution (a row of \(X\) on one basis only
+pins it).  For \(Q\le2\) the region is a point up to relabelling.  For
+\(Q\ge4\) the bases pinned by anchors are removed one at a time: if a row
+of \(X\) is non-zero, outside the bases already removed, on one basis
+only (and, for <code>C.signed = FALSE</code>, if a column of \(C\) is), every
+admissible \(O\) keeps that basis, because a non-negative row of \(O\)
+with sum 1 and length 1 is a unit vector.  Zeros are exact zeros unless
+<code>ident.zero.tol</code> is set.  If at most two bases remain the region is a
+point up to relabelling; if three remain their local region (an arc, a
+point, or the whole circle) is computed as for \(Q=3\); if 4 to 7 remain
+it is searched numerically (<code>ident.search</code>): the ranges then come from
+points reached along paths from the fit that are feasible at each step,
+and are approximate, not certified bounds (finding no other
+representation is evidence, not a proof).  Feasible transformations found
+elsewhere in the family show that the fit is not unique globally; they are
+counted (<code>identification$search$global.nonperm</code>) but not used in the
+ranges, since they need not belong to the local region.  The geomin
+orientation and the profile intervals' use of the region are for
+\(Q=3\) only.  By default (<code>orient = "geomin"</code>) the
+representation returned is the member of the local region that minimizes
+the geomin criterion on the row shares of \(X\) (rows of zeros left out;
+as rotated loadings in exploratory factor analysis), which defines the
+reported coefficients when the region has positive width; nothing moves
+when the region is a point.  The search is local: it finds the minimizer
+over the whole identification region only when the local region contains
+it.  With <code>orient = "none"</code> the representation returned is the point
+where the algorithm stopped, which depends on the start.  The likelihood
+and \(X\Theta\) do not change.</p><dl><dt><code>C.ident.lower</code>, <code>C.ident.upper</code>, <code>C.ident.width</code></dt>
+<dd><p>Range
+of each entry of \(C\) over the local identification region and its
+width (Q x K matrices; absent when the region is not computed).</p></dd>
+
+<dt><code>X.ident.lower</code>, <code>X.ident.upper</code>, <code>X.ident.width</code></dt>
+<dd><p>The
+same for \(X\) (P x Q matrices).</p></dd>
+
+<dt><code>identification</code></dt>
+<dd><p>List: <code>width</code> (largest entry of
+<code>C.ident.width</code>; <code>NA</code> when not computed), <code>arc</code> and
+<code>full.circle</code> of the region, <code>method</code> (<code>"exact"</code>,
+<code>"anchors"</code>, <code>"anchors+exact"</code>, <code>"search"</code>,
+<code>"anchors+search"</code> or <code>"none"</code>; <code>"exact"</code> means the arc
+computed as above, in closed form over an arc whose ends are found
+numerically, not a certified computation), <code>pinned</code> (bases pinned
+by anchors, \(Q\ge4\)), <code>Q.rest</code> (bases left after them),
+<code>search</code> (counts of the numerical search), and <code>orient</code>, the orientation
+applied (<code>rule</code>, <code>angle</code>, <code>O</code>, <code>moved</code>: largest
+change of \(C\), the geomin <code>criterion</code> before and after,
+<code>eps</code>, <code>note</code>).  <code><a href="nmfre.inference.html">nmfre.inference</a></code> adds its
+identifiability diagnostic to this list.</p></dd>
+
+
 </dl><p>Standard errors, z-values, p-values, and confidence intervals for
 \(\Theta\) are <strong>not</strong> computed here; obtain them by passing the fit
 to <code><a href="nmfre.inference.html">nmfre.inference</a></code>.</p>
@@ -426,17 +612,19 @@ Factorization with Random Effects. arXiv:2603.01468.
 <span class="r-in"><span><span class="va">res</span> <span class="op">&lt;-</span> <span class="fu">nmfre</span><span class="op">(</span><span class="va">Y</span>, <span class="va">A</span>, rank <span class="op">=</span> <span class="fl">1</span>, maxit <span class="op">=</span> <span class="fl">5000</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">res</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> NMF-RE: Y(1,50) = X(1,1) [C(1,2) A + U(1,50)]</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Iterations: 43 / 5000 (converged)  epsilon = 1e-05  outer 18 / 500</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> R-squared (cor^2):    0.9328 (XB+blup), 0.6511 (XB)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> R-squared (uncentered):     0.9799 (XB+blup), 0.9091 (XB)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> R-squared (centered): 0.9227 (XB+blup), 0.6511 (XB)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Iterations: 11 / 5000 (converged)  epsilon = 1e-05  outer 2 / 500</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> R-squared (cor^2):    0.9231 (XB+blup), 0.6511 (XB)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> R-squared (uncentered):     0.9773 (XB+blup), 0.9091 (XB)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> R-squared (centered): 0.9128 (XB+blup), 0.6511 (XB)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Starts (mix2):        kept k-means seed 1 of 2 fits (k-means, SPA); the other reaches the same likelihood</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Identification region: a point up to relabelling of the bases (Q &lt;= 2)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Variance components:</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   sigma2 = 106.9  (residual)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   tau2   = 120.2  (random effect)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   lambda = 0.8891  (sigma2 / tau2)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ICC    = 0.5294  (tau2*tr(X'X) / (tau2*tr(X'X) + sigma2*P))</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   dfU    = 26.47</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   sigma2 = 85.4  (residual)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   tau2   = 85.4  (random effect)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   lambda = 1  (sigma2 / tau2)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ICC    = 0.5000  (tau2*tr(X'X) / (tau2*tr(X'X) + sigma2*P))</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   dfU    = 25.00</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Coefficients (Theta): run nmfre.inference(fit, Y, A) for SE / p-values.</span>
 <span class="r-in"><span></span></span>
@@ -452,10 +640,12 @@ Factorization with Random Effects. arXiv:2603.01468.
 <span class="r-in"><span>  <span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">res</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">}</span><span class="co"># }</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> NMF-RE: Y(4,27) = X(4,1) [C(1,2) A + U(1,27)]</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Iterations: 41 / 5000 (converged)  epsilon = 1e-05  outer 20 / 500</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Iterations: 24 / 5000 (converged)  epsilon = 1e-05  outer 12 / 500</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> R-squared (cor^2):    0.8246 (XB+blup), 0.4167 (XB)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> R-squared (uncentered):     0.9974 (XB+blup), 0.9915 (XB)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> R-squared (centered): 0.7594 (XB+blup), 0.2134 (XB)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Starts (mix2):        kept k-means seed 1 of 2 fits (k-means, SPA); the other reaches the same likelihood</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Identification region: a point up to relabelling of the bases (Q &lt;= 2)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Variance components:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   sigma2 = 1.933  (residual)</span>

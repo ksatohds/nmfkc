@@ -58,6 +58,7 @@ set.seed(1)
 Y <- matrix(runif(20), nrow = 4)
 A <- diag(5)
 res <- nmfre(Y, A, rank = 2)
+#> nmfre(): the fit is still degenerate after 20 more k-means starts; its two merging bases are not interpretable, or the rank may be larger than the data support (see $degeneracy).
 plot(res)
 
 # }

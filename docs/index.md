@@ -164,11 +164,11 @@ linearize instead of re-fitting and are not affected.
 
 - Satoh, K. (2026). Applying Non-negative Matrix Factorization with
   Covariates to the Longitudinal Data as Growth Curve Model. *American
-  Journal of Mathematical and Management Sciences*. In press. Preprint
-  arXiv:2403.05359. <https://arxiv.org/abs/2403.05359>
-- Satoh, K. (2025). Applying non-negative Matrix Factorization with
+  Journal of Mathematical and Management Sciences*, 45(3), 243–263.
+  <https://doi.org/10.1080/01966324.2026.2740470>
+- Satoh, K. (2026). Applying non-negative Matrix Factorization with
   Covariates to Multivariate Time Series Data as a Vector Autoregression
-  Model. *Japanese Journal of Statistics and Data Science*.
+  Model. *Japanese Journal of Statistics and Data Science*, 9(1), 79–97.
   <https://doi.org/10.1007/s42081-025-00314-0>
 - Satoh, K. (2026). Applying non-negative matrix factorization with
   covariates to label matrix for classification. *Japanese Journal of

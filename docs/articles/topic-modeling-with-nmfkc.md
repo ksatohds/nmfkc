@@ -87,7 +87,6 @@ nmfkc.rank(Y, rank = 2:6)
 #> Y(69,60)~X(69,6)B(6,60)...0sec
 #> Running Element-wise CV (this may take time)...
 #> Performing Element-wise CV for Q = 2,3,4,5,6 (5-fold)...
-#> Note: sample-clustering quality (silhouette / CPCC / dist.cor) is not part of rank selection; compute it from a list of fits with nmf.cluster.criteria().  See ?nmf.cluster.criteria
 ```
 
 ![](topic-modeling-with-nmfkc_files/figure-html/rank-selection-1.png)

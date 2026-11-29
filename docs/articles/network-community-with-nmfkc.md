@@ -180,7 +180,6 @@ minimum; the effective rank and R-squared elbow corroborate it.
 
 ``` r
 rk <- nmfkc.net.rank(Y, rank = 1:6, type = "bi", nstart = 5)
-#> Note: sample-clustering quality (silhouette / CPCC / dist.cor) is not part of rank selection; compute it from a list of fits with nmf.cluster.criteria().  See ?nmf.cluster.criteria
 ```
 
 ![](network-community-with-nmfkc_files/figure-html/rank-1.png)

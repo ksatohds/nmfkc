@@ -401,12 +401,12 @@ A list with components:
 
 - criterion:
 
-  A list with `effective.rank`, `effective.rank.index`, and the
-  separability of the basis: `separability` (one value; 1 = every basis
-  has a row of its own), `anchor.purity` (per basis) and `anchor.row`
-  (where each basis is purest). See the Details of
+  A list with `effective.rank`, `effective.rank.index`, and `anchors`:
+  the anchor purity of \\X\\ and of \\C\\, which bases have anchors on
+  each side, and the rank of \\A\\, from which
   [`summary.nmfkc`](https://ksatohds.github.io/nmfkc/reference/summary.nmfkc.md)
-  for their definition and reading.
+  gives the identification verdict. See its Details for their definition
+  and reading.
 
   `effective.rank.index` is `effective.rank` rescaled onto \\\[0,1\]\\
   by the broken-stick correction \\(\hat r_Q-E_Q)/(Q-E_Q)\\ with
@@ -454,8 +454,8 @@ A list with components:
 
 Satoh, K. (2026). Applying Non-negative Matrix Factorization with
 Covariates to the Longitudinal Data as Growth Curve Model. *American
-Journal of Mathematical and Management Sciences*. In press.
-arXiv:2403.05359. <https://arxiv.org/abs/2403.05359>
+Journal of Mathematical and Management Sciences*, 45(3), 243–263.
+[doi:10.1080/01966324.2026.2740470](https://doi.org/10.1080/01966324.2026.2740470)
 
 Satoh, K. (2025). Applying non-negative matrix factorization with
 covariates to multivariate time series data as a vector autoregression

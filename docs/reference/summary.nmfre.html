@@ -17,7 +17,7 @@ standard R regression output conventions."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">nmfkc</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.6</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -129,17 +129,19 @@ covariates for each basis).</p></dd>
 <span class="r-in"><span><span class="va">res</span> <span class="op">&lt;-</span> <span class="fu"><a href="nmfre.html">nmfre</a></span><span class="op">(</span><span class="va">Y</span>, <span class="va">A</span>, rank <span class="op">=</span> <span class="fl">1</span>, maxit <span class="op">=</span> <span class="fl">5000</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">res</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> NMF-RE: Y(1,50) = X(1,1) [C(1,2) A + U(1,50)]</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Iterations: 43 / 5000 (converged)  epsilon = 1e-05  outer 18 / 500</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> R-squared (cor^2):    0.9328 (XB+blup), 0.6511 (XB)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> R-squared (uncentered):     0.9799 (XB+blup), 0.9091 (XB)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> R-squared (centered): 0.9227 (XB+blup), 0.6511 (XB)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Iterations: 11 / 5000 (converged)  epsilon = 1e-05  outer 2 / 500</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> R-squared (cor^2):    0.9231 (XB+blup), 0.6511 (XB)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> R-squared (uncentered):     0.9773 (XB+blup), 0.9091 (XB)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> R-squared (centered): 0.9128 (XB+blup), 0.6511 (XB)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Starts (mix2):        kept k-means seed 1 of 2 fits (k-means, SPA); the other reaches the same likelihood</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Identification region: a point up to relabelling of the bases (Q &lt;= 2)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Variance components:</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   sigma2 = 106.9  (residual)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   tau2   = 120.2  (random effect)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   lambda = 0.8891  (sigma2 / tau2)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ICC    = 0.5294  (tau2*tr(X'X) / (tau2*tr(X'X) + sigma2*P))</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   dfU    = 26.47</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   sigma2 = 85.4  (residual)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   tau2   = 85.4  (random effect)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   lambda = 1  (sigma2 / tau2)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ICC    = 0.5000  (tau2*tr(X'X) / (tau2*tr(X'X) + sigma2*P))</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   dfU    = 25.00</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Coefficients (Theta): run nmfre.inference(fit, Y, A) for SE / p-values.</span>
 <span class="r-in"><span></span></span>

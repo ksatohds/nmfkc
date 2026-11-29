@@ -29,7 +29,7 @@ The rank of the basis matrix can be specified using either the rank argument
 
     <a class="navbar-brand me-2" href="../index.html">nmfkc</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.6</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -388,11 +388,10 @@ before <code>maxit</code>.  A run that merely exhausted <code>maxit</code> is
 
 <dt>criterion</dt>
 <dd><p>A list with <code>effective.rank</code>,
-<code>effective.rank.index</code>, and the separability of the basis:
-<code>separability</code> (one value; 1 = every basis has a row of its own),
-<code>anchor.purity</code> (per basis) and <code>anchor.row</code> (where each basis
-is purest).  See the Details of <code><a href="summary.nmfkc.html">summary.nmfkc</a></code> for their
-definition and reading.</p>
+<code>effective.rank.index</code>, and <code>anchors</code>: the anchor purity of
+\(X\) and of \(C\), which bases have anchors on each side, and the
+rank of \(A\), from which <code><a href="summary.nmfkc.html">summary.nmfkc</a></code> gives the
+identification verdict.  See its Details for their definition and reading.</p>
 <p><code>effective.rank.index</code> is <code>effective.rank</code> rescaled onto
 \([0,1]\) by the broken-stick correction
 \((\hat r_Q-E_Q)/(Q-E_Q)\) with \(E_Q=\exp(H_Q-1)\), the effective
@@ -424,8 +423,8 @@ ranks are to be compared — recomputes them from the fits it is given.</p>
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>
     <p>Satoh, K. (2026). Applying Non-negative Matrix Factorization with Covariates
 to the Longitudinal Data as Growth Curve Model. <em>American Journal of
-Mathematical and Management Sciences</em>. In press. arXiv:2403.05359.
-<a href="https://arxiv.org/abs/2403.05359" class="external-link">https://arxiv.org/abs/2403.05359</a></p>
+Mathematical and Management Sciences</em>, 45(3), 243–263.
+<a href="https://doi.org/10.1080/01966324.2026.2740470" class="external-link">doi:10.1080/01966324.2026.2740470</a></p>
 <p>Satoh, K. (2025). Applying non-negative matrix factorization with covariates
 to multivariate time series data as a vector autoregression model.
 <em>Japanese Journal of Statistics and Data Science</em>. arXiv:2501.17446.

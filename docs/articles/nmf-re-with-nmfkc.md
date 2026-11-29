@@ -154,10 +154,12 @@ split.
 ``` r
 summary(res)
 #> NMF-RE: Y(4,27) = X(4,1) [C(1,2) A + U(1,27)]
-#> Iterations: 41 / 5000 (converged)  epsilon = 1e-05  outer 20 / 500
+#> Iterations: 24 / 5000 (converged)  epsilon = 1e-05  outer 12 / 500
 #> R-squared (cor^2):    0.8246 (XB+blup), 0.4167 (XB)
 #> R-squared (uncentered):     0.9974 (XB+blup), 0.9915 (XB)
 #> R-squared (centered): 0.7594 (XB+blup), 0.2134 (XB)
+#> Starts (mix2):        kept k-means seed 1 of 2 fits (k-means, SPA); the other reaches the same likelihood
+#> Identification region: a point up to relabelling of the bases (Q <= 2)
 #> 
 #> Variance components:
 #>   sigma2 = 1.933  (residual)
@@ -214,10 +216,12 @@ coefficient table.
 res <- nmfre.inference(res, Y, A, wild.B = 1000)
 summary(res)
 #> NMF-RE: Y(4,27) = X(4,1) [C(1,2) A + U(1,27)]
-#> Iterations: 41 / 5000 (converged)  epsilon = 1e-05  outer 20 / 500
+#> Iterations: 24 / 5000 (converged)  epsilon = 1e-05  outer 12 / 500
 #> R-squared (cor^2):    0.8246 (XB+blup), 0.4167 (XB)
 #> R-squared (uncentered):     0.9974 (XB+blup), 0.9915 (XB)
 #> R-squared (centered): 0.7594 (XB+blup), 0.2134 (XB)
+#> Starts (mix2):        kept k-means seed 1 of 2 fits (k-means, SPA); the other reaches the same likelihood
+#> Identification region: a point up to relabelling of the bases (Q <= 2)
 #> 
 #> Variance components:
 #>   sigma2 = 1.933  (residual)
@@ -228,8 +232,8 @@ summary(res)
 #> 
 #> Coefficients:
 #>                   Estimate Std. Error (Boot) z value Pr(>|z|) 
-#> intercept:Trend1    90.506      2.472  2.524   36.62   <2e-16 ***
-#>      male:Trend1     9.423      3.057  3.070    3.08 0.002052 **
+#> intercept:Trend1    90.502      2.472  2.524   36.62   <2e-16 ***
+#>      male:Trend1     9.428      3.057  3.070    3.08 0.002039 **
 #> ---
 #> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 #> C (= Theta) update: sign-free (real-valued); p-values two.sided
@@ -315,11 +319,11 @@ subjects.
 cat("Basis X (temporal pattern):\n")
 #> Basis X (temporal pattern):
 print(round(res$X, 4))
-#>        Trend1
-#> Age 8  0.2308
-#> Age 10 0.2408
-#> Age 12 0.2567
-#> Age 14 0.2717
+#>      Trend1
+#> [1,] 0.2308
+#> [2,] 0.2408
+#> [3,] 0.2567
+#> [4,] 0.2717
 ```
 
 Since `rank = 1`, there is one basis vector. Its shape shows how the
@@ -335,7 +339,7 @@ cat("Coefficient matrix (Theta):\n")
 #> Coefficient matrix (Theta):
 print(round(res$C, 4))
 #>        intercept   male
-#> Trend1   90.5058 9.4227
+#> Trend1   90.5022 9.4285
 ```
 
 - `intercept`: Baseline level of the latent trend for females.
@@ -379,7 +383,7 @@ Check that the algorithm converged properly:
 cat("Converged:", res$converged, "\n")
 #> Converged: TRUE
 cat("Iterations:", res$iter, "\n")
-#> Iterations: 41
+#> Iterations: 24
 cat("Stop reason:", res$stop.reason, "\n")
 #> Stop reason: outer_lambda
 ```
@@ -407,7 +411,7 @@ residuals <- Y - res$XB.blup
 cat("Mean absolute residual (BLUP):", round(mean(abs(residuals)), 4), "\n")
 #> Mean absolute residual (BLUP): 0.8799
 cat("Mean absolute residual (fixed):", round(mean(abs(Y - res$XB)), 4), "\n")
-#> Mean absolute residual (fixed): 1.759
+#> Mean absolute residual (fixed): 1.7591
 
 # Fitted vs Observed
 plot(as.vector(Y), as.vector(res$XB.blup),
@@ -463,9 +467,9 @@ confidence level, or p-value sidedness:
 ``` r
 # coefficient table from the inference object built in Section 2.2
 res$coefficients[, c("Basis", "Covariate", "Estimate", "SE", "p_value")]
-#>    Basis Covariate  Estimate       SE     p_value
-#> 1 Trend1 intercept 90.505774 2.471719 0.000000000
-#> 2 Trend1      male  9.422697 3.056691 0.002051691
+#>    Basis Covariate Estimate       SE     p_value
+#> 1 Trend1 intercept 90.50221 2.471717 0.000000000
+#> 2 Trend1      male  9.42847 3.056689 0.002038692
 ```
 
 ### Visualization with `nmfkc.DOT()`
@@ -497,9 +501,9 @@ cat("All Theta >= 0 :", all(res_nn$C >= 0), "\n")
 cat("P-value side   :", res_nn$C.p.side, "\n")
 #> P-value side   : one.sided
 res_nn$coefficients[, c("Basis", "Covariate", "Estimate", "SE", "p_value")]
-#>    Basis Covariate  Estimate       SE       p_value
-#> 1 Trend1 intercept 90.431326 2.460762 5.959241e-296
-#> 2 Trend1      male  9.543432 3.043119  8.561451e-04
+#>    Basis Covariate Estimate       SE       p_value
+#> 1 Trend1 intercept 90.50221 2.471717 8.218285e-294
+#> 2 Trend1      male  9.42847 3.056689  1.019346e-03
 ```
 
 For the Orthodont data the male effect is positive, so the sign-free and

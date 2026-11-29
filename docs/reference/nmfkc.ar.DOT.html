@@ -39,7 +39,7 @@ outputs are arranged in separate clusters."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">nmfkc</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.6</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -104,7 +104,8 @@ outputs are arranged in separate clusters.</p>
 <span>  weight_scale_xy <span class="op">=</span> <span class="fl">5</span>,</span>
 <span>  weight_scale_lag <span class="op">=</span> <span class="fl">5</span>,</span>
 <span>  weight_scale_int <span class="op">=</span> <span class="fl">3</span>,</span>
-<span>  hide.isolated <span class="op">=</span> <span class="cn">TRUE</span></span>
+<span>  hide.isolated <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -155,6 +156,11 @@ Default is <code>TRUE</code> when an intercept column is detected in <code>C</co
 <dt id="arg-hide-isolated">hide.isolated<a class="anchor" aria-label="anchor" href="#arg-hide-isolated"></a></dt>
 <dd><p>Logical. If <code>TRUE</code> (default), Y nodes that have no
 edges at or above <code>threshold</code> are excluded from the graph.</p></dd>
+
+
+<dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
+<dd><p>Display option <code>edge.fontsize</code>: font size of the edge
+labels (default 8).  Other names are ignored with a warning.</p></dd>
 
 </dl></div>
     <div class="section level2">

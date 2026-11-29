@@ -29,7 +29,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">nmfkc</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.6</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -187,8 +187,7 @@ is the ECV minimum (or the R-squared elbow).</p>
 <span><span class="co">#&gt; Y(24,60)~X(24,5)B(5,60)...0sec</span></span>
 <span><span class="co">#&gt; Y(24,60)~X(24,6)B(6,60)...0sec</span></span>
 <span><span class="co">#&gt; Running Element-wise CV (this may take time)...</span></span>
-<span><span class="co">#&gt; Performing Element-wise CV for Q = 1,2,3,4,5,6 (5-fold)...</span></span>
-<span><span class="co">#&gt; Note: sample-clustering quality (silhouette / CPCC / dist.cor) is not part of rank selection; compute it from a list of fits with nmf.cluster.criteria().  See ?nmf.cluster.criteria</span></span></code></pre></div>
+<span><span class="co">#&gt; Performing Element-wise CV for Q = 1,2,3,4,5,6 (5-fold)...</span></span></code></pre></div>
 <p><img src="rank-selection-with-nmfkc_files/figure-html/rank-1.png" class="r-plt" alt="" width="672"></p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">rk</span><span class="op">$</span><span class="va">rank.best</span>                       <span class="co"># recommended rank (ECV minimum)</span></span>

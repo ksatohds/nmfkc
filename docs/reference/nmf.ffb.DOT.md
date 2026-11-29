@@ -123,9 +123,10 @@ nmf.ffb.DOT(
 
 - ...:
 
-  For backward compatibility: accepts deprecated names
+  Display option `edge.fontsize`: font size of the edge labels (default
+  8). For backward compatibility, also accepts the deprecated names
   `weight_scale_y2f` (use `weight_scale_c2`) and `weight_scale_fy1` (use
-  `weight_scale_x1`).
+  `weight_scale_x1`). Other names are ignored with a warning.
 
 ## Value
 

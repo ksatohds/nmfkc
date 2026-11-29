@@ -32,7 +32,8 @@ nmfkc.ar.DOT(
   weight_scale_xy = 5,
   weight_scale_lag = 5,
   weight_scale_int = 3,
-  hide.isolated = TRUE
+  hide.isolated = TRUE,
+  ...
 )
 ```
 
@@ -81,6 +82,11 @@ nmfkc.ar.DOT(
 
   Logical. If `TRUE` (default), Y nodes that have no edges at or above
   `threshold` are excluded from the graph.
+
+- ...:
+
+  Display option `edge.fontsize`: font size of the edge labels (default
+  8). Other names are ignored with a warning.
 
 ## Value
 

@@ -2,7 +2,8 @@
 
 `nmfkc.inference` performs statistical inference on the parameter matrix
 \\C\\ (\\\Theta\\) from a fitted `nmfkc` model, conditional on the
-estimated basis matrix \\\hat{X}\\.
+estimated basis matrix \\\hat{X}\\ (with `method = "refit.basis"`, the
+basis is re-estimated in every bootstrap replicate instead).
 
 Under the working model \\Y = X C A + \varepsilon\\ where
 \\\varepsilon\_{pn} \stackrel{iid}{\sim} N(0, \sigma^2)\\, inference is
@@ -51,8 +52,41 @@ nmfkc.inference(object, Y, A = NULL, wild.bootstrap = TRUE, ...)
       \\X\\ held FIXED. The "refit" engine uses no information matrix,
       so it stays valid when the Fisher information \\AA'\\ is singular
       (over-parameterised covariates) or \\C\\ sits on the \\\ge 0\\
-      boundary; the bootstrap SE/CI become primary and the p-value is a
-      two-sided bootstrap p-value.
+      boundary; the bootstrap SE/CI become primary and the p-value is
+      the basic-bootstrap p-value \\P^\ast(\hat c^\ast \ge 2\hat c)\\
+      from the replicates, one-sided by default and two-sided with
+      `C.p.side = "two.sided"`. `"refit.basis"`: the same residual wild
+      bootstrap (the same multipliers), but every replicate re-estimates
+      the basis \\X\\ as well, with the estimator of the original fit,
+      so the uncertainty of \\\hat X\\ enters the intervals. The bases
+      of a replicate are matched to the original ones by the permutation
+      that brings its \\X\\ closest in squared distance (all
+      permutations up to six bases, greedily beyond), as in
+      [`nmfkc.ar.latent.inference`](https://ksatohds.github.io/nmfkc/reference/nmfkc.ar.latent.inference.md);
+      SE, CI and p-value are then formed as under `"refit"`. A
+      permutation is all that is undone: when the factorization is not
+      unique up to one (`identified.approx = FALSE`, warned), a
+      replicate may land on another representative \\(XT, T^{-1}C)\\ of
+      its own fit, and the intervals of \\C\\ are descriptive. The
+      re-fits take `method` and `X.restriction` from the fit; anything
+      else its call set (`X.init`, penalties, ...) must be passed in
+      `refit.args`, and a warning names what was seen in the call but
+      not passed. They use `refit.epsilon` and `refit.maxit`, so fit the
+      original model as tightly. The replicates' failures, clipping and
+      permutations are in `refit.info`.
+
+  `refit.args`
+
+  :   For `method = "refit.basis"`: named list of further arguments of
+      the re-fits, e.g. `list(X.init = "nndsvd")` when the original fit
+      was called with it.
+
+  `cores`
+
+  :   For `method = "refit"` and `"refit.basis"`: number of workers for
+      the re-fits, default `getOption("mc.cores", 1L)`. The multipliers
+      are drawn before the re-fits, in the same order, so the result
+      does not depend on `cores`.
 
   `wild.dist`
 
@@ -63,10 +97,10 @@ nmfkc.inference(object, Y, A = NULL, wild.bootstrap = TRUE, ...)
 
   `wild.unit`
 
-  :   For `method="refit"`: `"column"` (default since 1.0.2; one
-      multiplier per sample column, shared over rows), `"element"` (an
-      i.i.d. multiplier per matrix cell; the default up to 1.0.1) or
-      `"block"` (one multiplier per block of
+  :   For `method="refit"` and `"refit.basis"`: `"column"` (default
+      since 1.0.2; one multiplier per sample column, shared over rows),
+      `"element"` (an i.i.d. multiplier per matrix cell; the default up
+      to 1.0.1) or `"block"` (one multiplier per block of
       `L = max(1, round(N^(1/3)))` consecutive columns, shared over
       rows; `N = ncol(Y)`). Use `"block"` when the columns are time
       points with serially dependent residuals, e.g. the design of
@@ -164,12 +198,12 @@ components:
   Data frame with one row per element of \\C\\. `SE` is always the
   sandwich standard error and `BSE` always the bootstrap one, so the two
   columns differ; `z_value` and `p_value` use whichever is primary for
-  the chosen `method` (bootstrap under `"refit"`, sandwich under
-  `"onestep"`). `on.boundary` flags coefficients at or below
-  `boundary.tol` (default `1e-3`): their interval and p-value behave
-  correctly in the "do not reject" direction, but the value is not a
-  calibrated p-value — a one-sided bootstrap p piles up near \\1/2\\ at
-  the boundary.
+  the chosen `method` (bootstrap under `"refit"` and `"refit.basis"`,
+  sandwich under `"onestep"`). `on.boundary` flags coefficients at or
+  below `boundary.tol` (default `1e-3`): their interval and p-value
+  behave correctly in the "do not reject" direction, but the value is
+  not a calibrated p-value — a one-sided bootstrap p piles up near
+  \\1/2\\ at the boundary.
 
 - C.p.side:
 
@@ -177,8 +211,21 @@ components:
 
 - wild.unit:
 
-  Multiplier unit of the `method = "refit"` bootstrap (`"column"`,
-  `"element"` or `"block"`); `NA` otherwise.
+  Multiplier unit of the `method = "refit"` or `"refit.basis"` bootstrap
+  (`"column"`, `"element"` or `"block"`); `NA` otherwise.
+
+- C.boot.draws:
+
+  The \\QK \times B\\ bootstrap draws of \\\mathrm{vec}(C)\\ (`NULL`
+  without the bootstrap); under `"refit.basis"` with the bases of every
+  draw in the original order.
+
+- refit.info:
+
+  `method = "refit.basis"` only: `n.fail` (re-fits that failed),
+  `truncate.rate` (share of \\Y^\ast\\ clipped at 0), `perm` (how often
+  each permutation matched the bases; `"1-2-3"` = kept in order) and
+  `refit.args` (the arguments the re-fits used).
 
 - identified.approx:
 

@@ -71,17 +71,19 @@ A <- rbind(intercept = 1, speed = cars$speed)
 res <- nmfre(Y, A, rank = 1, maxit = 5000)
 summary(res)
 #> NMF-RE: Y(1,50) = X(1,1) [C(1,2) A + U(1,50)]
-#> Iterations: 43 / 5000 (converged)  epsilon = 1e-05  outer 18 / 500
-#> R-squared (cor^2):    0.9328 (XB+blup), 0.6511 (XB)
-#> R-squared (uncentered):     0.9799 (XB+blup), 0.9091 (XB)
-#> R-squared (centered): 0.9227 (XB+blup), 0.6511 (XB)
+#> Iterations: 11 / 5000 (converged)  epsilon = 1e-05  outer 2 / 500
+#> R-squared (cor^2):    0.9231 (XB+blup), 0.6511 (XB)
+#> R-squared (uncentered):     0.9773 (XB+blup), 0.9091 (XB)
+#> R-squared (centered): 0.9128 (XB+blup), 0.6511 (XB)
+#> Starts (mix2):        kept k-means seed 1 of 2 fits (k-means, SPA); the other reaches the same likelihood
+#> Identification region: a point up to relabelling of the bases (Q <= 2)
 #> 
 #> Variance components:
-#>   sigma2 = 106.9  (residual)
-#>   tau2   = 120.2  (random effect)
-#>   lambda = 0.8891  (sigma2 / tau2)
-#>   ICC    = 0.5294  (tau2*tr(X'X) / (tau2*tr(X'X) + sigma2*P))
-#>   dfU    = 26.47
+#>   sigma2 = 85.4  (residual)
+#>   tau2   = 85.4  (random effect)
+#>   lambda = 1  (sigma2 / tau2)
+#>   ICC    = 0.5000  (tau2*tr(X'X) / (tau2*tr(X'X) + sigma2*P))
+#>   dfU    = 25.00
 #> 
 #> Coefficients (Theta): run nmfre.inference(fit, Y, A) for SE / p-values.
 ```

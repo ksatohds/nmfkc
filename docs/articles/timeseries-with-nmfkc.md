@@ -76,9 +76,9 @@ the time dimension.
 # Note: ts objects are automatically transposed to (Variables x Time) internally
 cv_res <- nmfkc.ar.degree.cv(d_air_log, rank = 1, degree = c(1:3, 12:14), epsilon=1e-6, maxit=500000)
 #> degree=1...0.2sec
-#> degree=2...0.6sec
-#> degree=3...0.6sec
-#> degree=12...0.7sec
+#> degree=2...0.7sec
+#> degree=3...0.7sec
+#> degree=12...0.8sec
 #> degree=13...0.8sec
 #> degree=14...0.8sec
 ```
@@ -500,10 +500,10 @@ inf_canada
 #>            Condition1 Condition2
 #> Condition1      0.104      0.059
 #> Condition2      0.068      0.094
-#> p-value:
+#> p-value (one-sided, H0: G = 0 against G > 0):
 #>            Condition1 Condition2
-#> Condition1       0.00       0.48
-#> Condition2       0.76       0.00
+#> Condition1       0.00       0.24
+#> Condition2       0.62       0.00
 #> 
 #> rho(G) = 0.7809   SE = 0.0949   95% CI = [0.6752, 0.9970]
 #>   bootstrap mean = 0.8491  (bias +0.0683)
@@ -603,8 +603,8 @@ inf_canada$coefficients
 #> 4   1 Condition2 Condition2 0.60571985 0.09384040 0.5087705690 0.8547712
 #>   p_value
 #> 1    0.00
-#> 2    0.76
-#> 3    0.48
+#> 2    0.62
+#> 3    0.24
 #> 4    0.00
 ```
 

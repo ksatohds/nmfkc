@@ -29,7 +29,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">nmfkc</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.6</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -157,9 +157,9 @@ dimension.</p>
 <span><span class="co"># Note: ts objects are automatically transposed to (Variables x Time) internally</span></span>
 <span><span class="va">cv_res</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/nmfkc.ar.degree.cv.html">nmfkc.ar.degree.cv</a></span><span class="op">(</span><span class="va">d_air_log</span>, rank <span class="op">=</span> <span class="fl">1</span>, degree <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1</span><span class="op">:</span><span class="fl">3</span>, <span class="fl">12</span><span class="op">:</span><span class="fl">14</span><span class="op">)</span>, epsilon<span class="op">=</span><span class="fl">1e-6</span>, maxit<span class="op">=</span><span class="fl">500000</span><span class="op">)</span></span>
 <span><span class="co">#&gt; degree=1...0.2sec</span></span>
-<span><span class="co">#&gt; degree=2...0.6sec</span></span>
-<span><span class="co">#&gt; degree=3...0.6sec</span></span>
-<span><span class="co">#&gt; degree=12...0.7sec</span></span>
+<span><span class="co">#&gt; degree=2...0.7sec</span></span>
+<span><span class="co">#&gt; degree=3...0.7sec</span></span>
+<span><span class="co">#&gt; degree=12...0.8sec</span></span>
 <span><span class="co">#&gt; degree=13...0.8sec</span></span>
 <span><span class="co">#&gt; degree=14...0.8sec</span></span></code></pre></div>
 <p><img src="timeseries-with-nmfkc_files/figure-html/air-degree-cv-1.png" class="r-plt" alt="" width="672"></p>
@@ -526,10 +526,10 @@ NMF-VAR on each replicate, and recomputes the latent quantities.</p>
 <span><span class="co">#&gt;            Condition1 Condition2</span></span>
 <span><span class="co">#&gt; Condition1      0.104      0.059</span></span>
 <span><span class="co">#&gt; Condition2      0.068      0.094</span></span>
-<span><span class="co">#&gt; p-value:</span></span>
+<span><span class="co">#&gt; p-value (one-sided, H0: G = 0 against G &gt; 0):</span></span>
 <span><span class="co">#&gt;            Condition1 Condition2</span></span>
-<span><span class="co">#&gt; Condition1       0.00       0.48</span></span>
-<span><span class="co">#&gt; Condition2       0.76       0.00</span></span>
+<span><span class="co">#&gt; Condition1       0.00       0.24</span></span>
+<span><span class="co">#&gt; Condition2       0.62       0.00</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; rho(G) = 0.7809   SE = 0.0949   95% CI = [0.6752, 0.9970]</span></span>
 <span><span class="co">#&gt;   bootstrap mean = 0.8491  (bias +0.0683)</span></span>
@@ -616,8 +616,8 @@ whole family and need none of this.</p>
 <span><span class="co">#&gt; 4   1 Condition2 Condition2 0.60571985 0.09384040 0.5087705690 0.8547712</span></span>
 <span><span class="co">#&gt;   p_value</span></span>
 <span><span class="co">#&gt; 1    0.00</span></span>
-<span><span class="co">#&gt; 2    0.76</span></span>
-<span><span class="co">#&gt; 3    0.48</span></span>
+<span><span class="co">#&gt; 2    0.62</span></span>
+<span><span class="co">#&gt; 3    0.24</span></span>
 <span><span class="co">#&gt; 4    0.00</span></span></code></pre></div>
 <p>With that caveat: the diagonal entries have <span class="math inline">\(p\)</span>-values near 0 while the off-diagonal
 ones do not (0.61 and 0.87). Even taken descriptively, the asymmetric

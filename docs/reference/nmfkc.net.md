@@ -106,6 +106,11 @@ nmfkc.net(
     with \\\mathrm{Uniform}(0, \bar Y / 100)\\ to escape trivial
     stationary points.
 
+  - `"kmeans++"`: k-means with \\D^2\\-weighted seeding (Arthur &
+    Vassilvitskii 2007) and no restarts, so the start differs with the
+    seed; the start of
+    [`nmfkc.net.consensus`](https://ksatohds.github.io/nmfkc/reference/nmfkc.net.consensus.md).
+
   - `"nndsvd"`: Non-negative Double SVD with additive randomness
     (NNDSVDar). Requires a full SVD of \\Y\\, so for very large networks
     (N \> a few thousand) `"kmeans"` is preferable.

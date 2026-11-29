@@ -25,7 +25,7 @@ entries of the latent transition matrices \(G_d\)."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">nmfkc</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.6</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -112,6 +112,11 @@ consecutive time points, <code>n</code> the number of time points) or
 <dt><code>wild.seed</code></dt>
 <dd><p>Seed for the bootstrap.  Default 123.</p></dd>
 
+<dt><code>G.p.side</code></dt>
+<dd><p><code>"one.sided"</code> (default) or
+<code>"two.sided"</code> p-values for the entries of \(G_d\) (see
+Details; two-sided up to 1.0.6).</p></dd>
+
 <dt><code>fit</code></dt>
 <dd><p>The fitted <code>"nmfkc"</code> object.  Only needed when
 <code>object</code> does not carry <code>X</code> / <code>Theta</code>.</p></dd>
@@ -175,6 +180,10 @@ with columns <code>Lag</code>, <code>Basis</code> (effect at \(t\)),
 <dt>G, G.se, G.ci.lower, G.ci.upper, G.p.value</dt>
 <dd><p>The same quantities as
 lists of \(Q\times Q\) matrices, one per lag.</p></dd>
+
+<dt>G.p.side</dt>
+<dd><p><code>"one.sided"</code> or <code>"two.sided"</code>: the p-values
+above.</p></dd>
 
 <dt>spectral.radius</dt>
 <dd><p>The radius of the \(DQ\times DQ\) latent companion
@@ -334,8 +343,15 @@ lagged design itself stays fixed (see below).</p>
 <p><strong>Bootstrap p-values invert the centred distribution.</strong>  Every replicate
 of a non-negative coefficient is \(\ge 0\), so comparing the raw replicates
 with zero would return \(p = 0\) for every entry.  The reported
-<code>G.p.value</code> is the basic-bootstrap two-sided \(p\) obtained from
-\(P^\ast(\hat G^\ast \ge 2\hat G)\).</p>
+<code>G.p.value</code> is the basic-bootstrap \(p\), \(p_1 =
+P^\ast(\hat G^\ast \ge 2\hat G)\) for \(H_0: G = 0\).  It is one-sided by
+default (<code>G.p.side = "one.sided"</code>): \(G_d = \Theta_d X \ge 0\), so
+the only alternative is \(G &gt; 0\).  The two-sided
+\(\min(1, 2\min(p_1, 1-p_1))\) (the only one up to 1.0.6) also uses the
+lower tail \(1 - p_1\), which is about \(G &lt; 0\); at the boundary, where
+the replicates pile up above the estimate, that tail is small and the
+two-sided \(p\) comes out small (0 for an estimate of exactly 0).  It is
+kept for fits with negative entries.</p>
 <p><strong>Resampling scheme.</strong>  With \(\hat Y = X\Theta A\) and residuals
 \(E=Y-\hat Y\), each replicate forms \(Y^\ast=\hat Y+E\odot W\) and
 re-fits <code><a href="nmfkc.html">nmfkc</a></code> at the same rank.  \(W\) carries one multiplier
@@ -405,10 +421,10 @@ to multivariate time series data as a vector autoregression model.
 <span class="r-out co"><span class="r-pr">#&gt;</span>        Basis1 Basis2</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Basis1  0.152  0.141</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Basis2  0.172  0.132</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> p-value:</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> p-value (one-sided, H0: G = 0 against G &gt; 0):</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>        Basis1 Basis2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Basis1    0.2   0.28</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Basis2    1.0   0.64</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Basis1    0.1   0.14</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Basis2    0.5   0.32</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> rho(G) = 0.2573   SE = 0.1484   95% CI = [0.0707, 0.5778]</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   bootstrap mean = 0.3209  (bias +0.0636)</span>

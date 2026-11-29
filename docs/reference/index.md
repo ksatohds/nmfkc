@@ -167,6 +167,10 @@
 - [`nmfkc.ecv()`](https://ksatohds.github.io/nmfkc/reference/nmfkc.ecv.md)
   : Perform Element-wise Cross-Validation (Wold's CV)
 
+- [`nmfkc.ident()`](https://ksatohds.github.io/nmfkc/reference/nmfkc.ident.md)
+  : Identifiability of an nmfkc fit: test, identification region, repair
+  and intervals
+
 - [`nmfkc.inference()`](https://ksatohds.github.io/nmfkc/reference/nmfkc.inference.md)
   : Statistical inference for the parameter matrix C (Theta)
 
@@ -192,6 +196,9 @@
 
 - [`nmfkc.net()`](https://ksatohds.github.io/nmfkc/reference/nmfkc.net.md)
   : Symmetric NMF for networks (tri / bi / signed)
+
+- [`nmfkc.net.consensus()`](https://ksatohds.github.io/nmfkc/reference/nmfkc.net.consensus.md)
+  : Consensus-clustering rank selection for nmfkc.net (Brunet 2004)
 
 - [`nmfkc.net.ecv()`](https://ksatohds.github.io/nmfkc/reference/nmfkc.net.ecv.md)
   : Element-wise cross-validation for nmfkc.net (upper-triangle folds)
@@ -289,6 +296,10 @@
 
 - [`plot(`*`<nmfkc.consensus>`*`)`](https://ksatohds.github.io/nmfkc/reference/plot.nmfkc.consensus.md)
   : Plot a consensus rank-selection (nmfkc.consensus) object
+
+- [`plot(`*`<nmfkc.ident>`*`)`](https://ksatohds.github.io/nmfkc/reference/plot.nmfkc.ident.md)
+  : Plot the identification region and intervals of an nmfkc.ident
+  object
 
 - [`plot(`*`<nmfkc.signed>`*`)`](https://ksatohds.github.io/nmfkc/reference/plot.nmfkc.signed.md)
   : Plot method for nmfkc.signed (convergence)
@@ -410,6 +421,9 @@
   :
 
   Summary method for objects of class `nmfkc`
+
+- [`summary(`*`<nmfkc.ident>`*`)`](https://ksatohds.github.io/nmfkc/reference/summary.nmfkc.ident.md)
+  : Summary of an nmfkc.ident object
 
 - [`summary(`*`<nmfkc.inference>`*`)`](https://ksatohds.github.io/nmfkc/reference/summary.nmfkc.inference.md)
   : Summary method for nmfkc.inference objects

@@ -29,7 +29,7 @@ The result is compatible with nmfkc.DOT for visualization
 
     <a class="navbar-brand me-2" href="../index.html">nmfkc</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.6</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -127,6 +127,21 @@ bootstrap for confidence intervals and bootstrap standard errors.</p></dd>
 <dt><code>print.trace</code></dt>
 <dd><p>Logical. Default is <code>FALSE</code>.</p></dd>
 
+<dt><code>profile</code></dt>
+<dd><p>Logical. If <code>TRUE</code>, also computes profile-likelihood
+intervals for the entries of \(C\) (sign-free \(C\) only). Default
+<code>FALSE</code>: each entry needs a sequence of constrained refits.</p></dd>
+
+<dt><code>profile.which</code></dt>
+<dd><p>Entries of \(vec(C)\) to profile. Default all.</p></dd>
+
+<dt><code>profile.level</code></dt>
+<dd><p>Level of the profile intervals. Default 0.95.</p></dd>
+
+<dt><code>profile.step</code>, <code>profile.maxstep</code></dt>
+<dd><p>Step, in standard errors, and
+number of steps of the outward search. Defaults 0.25 and 24.</p></dd>
+
 
 </dl></dd>
 
@@ -172,10 +187,40 @@ An algebraic check on the point estimate: no re-fits.</p></dd>
 
 <dt>identification</dt>
 <dd><p>The parts of the diagnostic, plus <code>by.assumption</code>
-(the isotropic argument above holds, with \(\tau^2&gt;0\)) and, for a signed
-\(C\), <code>note</code>.</p></dd>
+(the isotropic argument above holds, with \(\tau^2&gt;0\): \(Q\le2\), an
+anchor row on every basis, or, for \(Q=3\), an identification region
+computed by <code><a href="nmfre.html">nmfre</a></code> that is a point) and <code>note</code>: for a
+signed \(C\), and for \(C\ge0\) when non-negativity alone does not pin
+the factorization but the isotropic random effects do.  The identification-region entries that
+<code><a href="nmfre.html">nmfre</a></code> put in this list (<code>width</code>, <code>arc</code>,
+<code>full.circle</code>, <code>orient</code>) are kept.</p></dd>
+
+<dt>C.profile.lower, C.profile.upper, C.profile.reached</dt>
+<dd><p>With
+<code>profile = TRUE</code>: profile-likelihood interval of each entry of
+\(C\) (Q x K matrices, <code>NA</code> for entries not profiled) and whether
+the level was crossed on both sides.</p></dd>
 
 </dl></div>
+    <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>Inference is on the representation returned by <code><a href="nmfre.html">nmfre</a></code>
+(by default the geomin member of its identification region; with
+<code>orient = "none"</code> the point where its algorithm stopped; see
+there).  Its <code>C.ident.*</code> and <code>X.ident.*</code> ranges are kept.</p>
+<p><strong>Profile intervals.</strong> With <code>profile = TRUE</code>, for each entry the
+profile marginal likelihood is followed outward from the end of its
+identification region until twice the drop exceeds the
+\(\chi^2_1\) quantile; the interval is the level set.  The profile is
+computed by continuation: the entry moves outward in steps of
+<code>profile.step</code> standard errors, and each constrained maximization
+(BFGS) starts from the previous solution.  The search is local, which is
+meant to keep it away from other components of the region and from
+relabellings (they attain the same maximum), but it neither certifies a
+global maximum nor excludes other branches.  <code>C.profile.reached</code>
+records whether the level was crossed on both sides within
+<code>profile.maxstep</code> steps.</p>
+    </div>
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>
     <p>Satoh, K. (2026). Wild Bootstrap Inference for Non-Negative Matrix
@@ -196,11 +241,11 @@ Factorization with Random Effects. arXiv:2603.01468.
 <span class="r-in"><span><span class="va">res2</span> <span class="op">&lt;-</span> <span class="fu">nmfre.inference</span><span class="op">(</span><span class="va">res</span>, <span class="va">Y</span>, <span class="va">A</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">res2</span><span class="op">$</span><span class="va">coefficients</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>    Basis Covariate   Estimate        SE       BSE   z_value     p_value</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1 Basis1 intercept -17.579095 5.5981348 5.5578503 -3.140170 0.001688498</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2 Basis1     speed   3.932409 0.4027284 0.3937048  9.764418 0.000000000</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 Basis1 intercept -17.570504 5.5981358 5.5578513 -3.138635 0.001697369</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 Basis1     speed   3.931909 0.4027285 0.3937048  9.763174 0.000000000</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       CI_low   CI_high</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1 -28.482843 -6.692752</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2   3.171203  4.772687</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 -28.474254 -6.684159</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2   3.170702  4.772187</span>
 <span class="r-in"><span></span></span>
 </code></pre></div>
     </div>

@@ -7,13 +7,15 @@
   };
 </script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no"><link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet"><script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/Noto_Sans_JP-0.4.10/font.css" rel="stylesheet"><link href="../deps/Fira_Code-0.4.10/font.css" rel="stylesheet"><link href="../deps/Inter-0.4.10/font.css" rel="stylesheet"><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet"><link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet"><script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><link href="../extra.css" rel="stylesheet"><meta property="og:title" content="Statistical inference for the parameter matrix C (Theta) — nmfkc.inference"><meta name="description" content="nmfkc.inference performs statistical inference on the parameter matrix
 \(C\) (\(\Theta\)) from a fitted nmfkc model, conditional on
-the estimated basis matrix \(\hat{X}\).
+the estimated basis matrix \(\hat{X}\) (with method = &quot;refit.basis&quot;,
+the basis is re-estimated in every bootstrap replicate instead).
 Under the working model \(Y = X C A + \varepsilon\) where
 \(\varepsilon_{pn} \stackrel{iid}{\sim} N(0, \sigma^2)\),
 inference is conducted via sandwich covariance estimation and
 one-step wild bootstrap with non-negative projection."><meta property="og:description" content="nmfkc.inference performs statistical inference on the parameter matrix
 \(C\) (\(\Theta\)) from a fitted nmfkc model, conditional on
-the estimated basis matrix \(\hat{X}\).
+the estimated basis matrix \(\hat{X}\) (with method = &quot;refit.basis&quot;,
+the basis is re-estimated in every bootstrap replicate instead).
 Under the working model \(Y = X C A + \varepsilon\) where
 \(\varepsilon_{pn} \stackrel{iid}{\sim} N(0, \sigma^2)\),
 inference is conducted via sandwich covariance estimation and
@@ -25,7 +27,7 @@ one-step wild bootstrap with non-negative projection."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">nmfkc</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.6</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -67,7 +69,8 @@ one-step wild bootstrap with non-negative projection."></head><body>
     <div class="ref-description section level2">
     <p><code>nmfkc.inference</code> performs statistical inference on the parameter matrix
 \(C\) (\(\Theta\)) from a fitted <code>nmfkc</code> model, conditional on
-the estimated basis matrix \(\hat{X}\).</p>
+the estimated basis matrix \(\hat{X}\) (with <code>method = "refit.basis"</code>,
+the basis is re-estimated in every bootstrap replicate instead).</p>
 <p>Under the working model \(Y = X C A + \varepsilon\) where
 \(\varepsilon_{pn} \stackrel{iid}{\sim} N(0, \sigma^2)\),
 inference is conducted via sandwich covariance estimation and
@@ -112,7 +115,42 @@ to convergence with the basis \(X\) held FIXED. The "refit" engine
 uses no information matrix, so it stays valid when the Fisher
 information \(AA'\) is singular (over-parameterised covariates) or
 \(C\) sits on the \(\ge 0\) boundary; the bootstrap SE/CI become
-primary and the p-value is a two-sided bootstrap p-value.</p></dd>
+primary and the p-value is the basic-bootstrap p-value
+\(P^\ast(\hat c^\ast \ge 2\hat c)\) from the replicates, one-sided
+by default and two-sided with <code>C.p.side = "two.sided"</code>.
+<code>"refit.basis"</code>: the same residual wild bootstrap (the same
+multipliers), but every replicate re-estimates the basis \(X\)
+as well, with the estimator of the original fit, so the
+uncertainty of \(\hat X\) enters the intervals.  The bases of a
+replicate are matched to the original ones by the permutation that
+brings its \(X\) closest in squared distance (all permutations up
+to six bases, greedily beyond), as in
+<code><a href="nmfkc.ar.latent.inference.html">nmfkc.ar.latent.inference</a></code>; SE, CI and p-value are then
+formed as under <code>"refit"</code>.  A permutation is all that is
+undone: when the factorization is not unique up to one
+(<code>identified.approx = FALSE</code>, warned), a replicate may land on
+another representative \((XT, T^{-1}C)\) of its own fit, and the
+intervals of \(C\) are descriptive.  The re-fits take
+<code>method</code> and <code>X.restriction</code> from the fit; anything else
+its call set (<code>X.init</code>, penalties, ...) must be passed in
+<code>refit.args</code>, and a warning names what was seen in the call
+but not passed.  They use <code>refit.epsilon</code> and
+<code>refit.maxit</code>, so fit the original model as tightly.  The
+replicates' failures, clipping and permutations are in
+<code>refit.info</code>.</p></dd>
+
+<dt><code>refit.args</code></dt>
+<dd><p>For <code>method = "refit.basis"</code>: named list
+of further arguments of the re-fits, e.g.
+<code>list(X.init = "nndsvd")</code> when the original fit was called with
+it.</p></dd>
+
+<dt><code>cores</code></dt>
+<dd><p>For <code>method = "refit"</code> and
+<code>"refit.basis"</code>: number of workers for the re-fits, default
+<code>getOption("mc.cores", 1L)</code>.  The multipliers are drawn before
+the re-fits, in the same order, so the result does not depend on
+<code>cores</code>.</p></dd>
 
 <dt><code>wild.dist</code></dt>
 <dd><p>Multiplier distribution (orthogonal to
@@ -122,7 +160,8 @@ Default <code>"exp"</code> for <code>method="onestep"</code> (backward
 compatible), <code>"rademacher"</code> for <code>"refit"</code>.</p></dd>
 
 <dt><code>wild.unit</code></dt>
-<dd><p>For <code>method="refit"</code>: <code>"column"</code>
+<dd><p>For <code>method="refit"</code> and
+<code>"refit.basis"</code>: <code>"column"</code>
 (default since 1.0.2; one multiplier per sample column, shared over
 rows), <code>"element"</code> (an i.i.d. multiplier per matrix cell; the
 default up to 1.0.1) or <code>"block"</code> (one multiplier per block of
@@ -211,7 +250,7 @@ components from the input <code>object</code>, with additional inference compone
 <code>SE</code> is always the sandwich standard error and <code>BSE</code> always the
 bootstrap one, so the two columns differ; <code>z_value</code> and <code>p_value</code>
 use whichever is primary for the chosen <code>method</code> (bootstrap under
-<code>"refit"</code>, sandwich under <code>"onestep"</code>).  <code>on.boundary</code> flags
+<code>"refit"</code> and <code>"refit.basis"</code>, sandwich under <code>"onestep"</code>).  <code>on.boundary</code> flags
 coefficients at or below <code>boundary.tol</code> (default <code>1e-3</code>): their
 interval and p-value behave correctly in the "do not reject" direction, but
 the value is not a calibrated p-value — a one-sided bootstrap p piles up
@@ -221,8 +260,21 @@ near \(1/2\) at the boundary.</p></dd>
 <dd><p>P-value type used.</p></dd>
 
 <dt>wild.unit</dt>
-<dd><p>Multiplier unit of the <code>method = "refit"</code> bootstrap
-(<code>"column"</code>, <code>"element"</code> or <code>"block"</code>); <code>NA</code> otherwise.</p></dd>
+<dd><p>Multiplier unit of the <code>method = "refit"</code> or
+<code>"refit.basis"</code> bootstrap (<code>"column"</code>, <code>"element"</code> or
+<code>"block"</code>); <code>NA</code> otherwise.</p></dd>
+
+<dt>C.boot.draws</dt>
+<dd><p>The \(QK \times B\) bootstrap draws of
+\(\mathrm{vec}(C)\) (<code>NULL</code> without the bootstrap); under
+<code>"refit.basis"</code> with the bases of every draw in the original order.</p></dd>
+
+<dt>refit.info</dt>
+<dd><p><code>method = "refit.basis"</code> only: <code>n.fail</code>
+(re-fits that failed), <code>truncate.rate</code> (share of \(Y^\ast\) clipped
+at 0), <code>perm</code> (how often each permutation matched the bases;
+<code>"1-2-3"</code> = kept in order) and <code>refit.args</code> (the arguments the
+re-fits used).</p></dd>
 
 <dt>identified.approx</dt>
 <dd><p>Logical, an approximate diagnostic of whether the

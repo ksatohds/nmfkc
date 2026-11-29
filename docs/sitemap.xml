@@ -68,6 +68,7 @@
 <url><loc>https://ksatohds.github.io/nmfkc/reference/nmfkc.denormalize.html</loc></url>
 <url><loc>https://ksatohds.github.io/nmfkc/reference/nmfkc.ecv.html</loc></url>
 <url><loc>https://ksatohds.github.io/nmfkc/reference/nmfkc.html</loc></url>
+<url><loc>https://ksatohds.github.io/nmfkc/reference/nmfkc.ident.html</loc></url>
 <url><loc>https://ksatohds.github.io/nmfkc/reference/nmfkc.inference.html</loc></url>
 <url><loc>https://ksatohds.github.io/nmfkc/reference/nmfkc.kernel.beta.cv.html</loc></url>
 <url><loc>https://ksatohds.github.io/nmfkc/reference/nmfkc.kernel.beta.nearest.med.html</loc></url>
@@ -75,6 +76,7 @@
 <url><loc>https://ksatohds.github.io/nmfkc/reference/nmfkc.kernel.gram.html</loc></url>
 <url><loc>https://ksatohds.github.io/nmfkc/reference/nmfkc.kernel.html</loc></url>
 <url><loc>https://ksatohds.github.io/nmfkc/reference/nmfkc.net.DOT.html</loc></url>
+<url><loc>https://ksatohds.github.io/nmfkc/reference/nmfkc.net.consensus.html</loc></url>
 <url><loc>https://ksatohds.github.io/nmfkc/reference/nmfkc.net.ecv.html</loc></url>
 <url><loc>https://ksatohds.github.io/nmfkc/reference/nmfkc.net.html</loc></url>
 <url><loc>https://ksatohds.github.io/nmfkc/reference/nmfkc.net.inference.html</loc></url>
@@ -110,6 +112,7 @@
 <url><loc>https://ksatohds.github.io/nmfkc/reference/plot.nmfkc.ard.html</loc></url>
 <url><loc>https://ksatohds.github.io/nmfkc/reference/plot.nmfkc.consensus.html</loc></url>
 <url><loc>https://ksatohds.github.io/nmfkc/reference/plot.nmfkc.html</loc></url>
+<url><loc>https://ksatohds.github.io/nmfkc/reference/plot.nmfkc.ident.html</loc></url>
 <url><loc>https://ksatohds.github.io/nmfkc/reference/plot.nmfkc.signed.html</loc></url>
 <url><loc>https://ksatohds.github.io/nmfkc/reference/plot.nmfre.ecv.html</loc></url>
 <url><loc>https://ksatohds.github.io/nmfkc/reference/plot.nmfre.html</loc></url>
@@ -158,6 +161,7 @@
 <url><loc>https://ksatohds.github.io/nmfkc/reference/summary.nmfae.signed.html</loc></url>
 <url><loc>https://ksatohds.github.io/nmfkc/reference/summary.nmfae.signed.inference.html</loc></url>
 <url><loc>https://ksatohds.github.io/nmfkc/reference/summary.nmfkc.html</loc></url>
+<url><loc>https://ksatohds.github.io/nmfkc/reference/summary.nmfkc.ident.html</loc></url>
 <url><loc>https://ksatohds.github.io/nmfkc/reference/summary.nmfkc.inference.html</loc></url>
 <url><loc>https://ksatohds.github.io/nmfkc/reference/summary.nmfkc.net.html</loc></url>
 <url><loc>https://ksatohds.github.io/nmfkc/reference/summary.nmfkc.net.inference.html</loc></url>

@@ -73,6 +73,7 @@ in factor and principal components models. *Technometrics*, 20(4),
 
 [`nmfkc.net`](https://ksatohds.github.io/nmfkc/reference/nmfkc.net.md),
 [`nmfkc.net.ecv`](https://ksatohds.github.io/nmfkc/reference/nmfkc.net.ecv.md),
+[`nmfkc.net.consensus`](https://ksatohds.github.io/nmfkc/reference/nmfkc.net.consensus.md),
 [`nmfkc.rank`](https://ksatohds.github.io/nmfkc/reference/nmfkc.rank.md)
 
 ## Examples
@@ -142,7 +143,6 @@ nmfkc.net.rank(Y, rank = 1:3, type = "tri", nstart = 5, nfolds = 3)
 #> Warning: maximum iterations (5000) reached...
 #> Warning: maximum iterations (5000) reached...
 #> Warning: maximum iterations (5000) reached...
-#> Note: sample-clustering quality (silhouette / CPCC / dist.cor) is not part of rank selection; compute it from a list of fits with nmf.cluster.criteria().  See ?nmf.cluster.criteria
 
 # }
 ```

@@ -89,7 +89,6 @@ summary(res_inf)
 #> 
 #> Structure Diagnostics:
 #>   Basis (X) Sparsity:      33.3% (< 1e-4)
-#>   Separability:            1 (1 = every basis has a row of its own)
 #> 
 #> Symmetric NMF type: tri
 #> Inference (conditional on X):
