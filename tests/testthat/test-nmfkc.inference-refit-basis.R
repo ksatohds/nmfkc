@@ -243,3 +243,41 @@ test_that("onestep and refit hold the zeros of C.zero: SE and draws 0, no test, 
   expect_true(all(r2$coefficients$CI_low[!held] <= r2$coefficients$Estimate[!held] &
                   r2$coefficients$Estimate[!held] <= r2$coefficients$CI_high[!held]))
 })
+
+test_that("the analytic SE does not depend on the scale of the data (ChickWeight, baseline anchor)", {
+  skip_unless_full()
+  ## X has entries near 1/12 and C entries in the hundreds: G spans ~1e9, and a threshold on its
+  ## raw eigenvalues took genuine directions for null ones (no SE at all before the scaling).
+  cw <- datasets::ChickWeight; full <- names(which(table(cw$Chick) == 12)); cw2 <- cw[cw$Chick %in% full, ]
+  ch <- unique(as.character(cw2$Chick))
+  Y <- sapply(ch, function(x) cw2$weight[as.character(cw2$Chick) == x])
+  diet <- factor(sapply(ch, function(x) as.character(cw2$Diet[as.character(cw2$Chick) == x][1])))
+  A <- rbind(1, t(model.matrix(~diet)[, -1]))
+  set.seed(1); X0 <- matrix(runif(24), 12, 2); X0[1, 2] <- 0; C0 <- matrix(runif(8), 2, 4); C0[1, -1] <- 0
+  f <- nmfkc(Y, A = A, rank = 2, X.init = X0, C.init = C0, epsilon = 1e-12, maxit = 1e6, verbose = FALSE)
+  inc <- which(f$X[1, ] < 1e-12)
+  R <- Y - f$X %*% f$C %*% A
+  J <- nmfkc:::.nmfkc.joint.vcov(f$X, f$C, A, R, unname(f$X.zero), unname(f$C.zero))
+  expect_false(is.null(J))
+  expect_identical(J$rank.deficiency, 1L)
+  ## the same SE from the first-order map of the rank-1 regression at the fit (proofs, Theorem 52):
+  ## tau.hat - tau = x'E / x'x + kappa tau, kappa = 1'(I - P_x) E S tau / tau'S tau, with E the
+  ## treatment block of Xi.hat after day 0, and the same per-column score covariance of vec(Xi.hat)
+  N <- ncol(Y); M <- A %*% t(A) / N; S <- M[-1, -1] - M[-1, 1, drop = FALSE] %*% M[1, -1, drop = FALSE] / M[1, 1]
+  Wn <- solve(A %*% t(A), A)
+  Vxi <- Reduce(`+`, lapply(1:N, function(n) tcrossprod(kronecker(Wn[, n], R[, n])))) * N / (N - 1)
+  x <- f$X[-1, inc]; tau <- f$C[inc, -1]; Tn <- length(x); Kc <- length(tau)
+  z <- drop((diag(Tn) - x %*% t(x) / sum(x^2)) %*% rep(1, Tn))
+  Lmap <- matrix(0, Kc, Tn * Kc)                      # acts on vec(E), E = Tn x Kc (column-major)
+  for (c in 1:Kc) for (cc in 1:Kc) for (t in 1:Tn) {
+    k <- (cc - 1) * Tn + t
+    Lmap[c, k] <- (c == cc) * x[t] / sum(x^2) + tau[c] * z[t] * drop(S %*% tau)[cc] / drop(t(tau) %*% S %*% tau)
+  }
+  idx <- as.vector(outer(2:12, (2:4 - 1) * 12, `+`))  # vec positions of Xi[2:12, 2:4]
+  expect_equal(J$C.se[inc, -1], sqrt(diag(Lmap %*% Vxi[idx, idx] %*% t(Lmap))), tolerance = 1e-6)
+  ## and rescaling Y by 1000 rescales the SE of C by 1000 (and leaves that of X)
+  f2 <- f; f2$C <- f$C * 1000
+  J2 <- nmfkc:::.nmfkc.joint.vcov(f2$X, f2$C, A, R * 1000, unname(f$X.zero), unname(f$C.zero))
+  expect_equal(J2$C.se, J$C.se * 1000, tolerance = 1e-8)
+  expect_equal(J2$X.se, J$X.se, tolerance = 1e-8)
+})

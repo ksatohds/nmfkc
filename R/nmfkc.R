@@ -5461,9 +5461,11 @@ nmfkc.residual.plot <- function(Y, result,
 #'   the sandwich SE.  It assumes the free entries are interior.  When the
 #'   zeros leave part of the freedom (\eqn{G} singular, e.g. a baseline
 #'   anchor, which identifies only the increment basis and the treatment
-#'   effects), \eqn{G^{-1}} is the pseudo-inverse and only the entries whose
-#'   gradient is orthogonal to the null space of \eqn{G} (the identified ones)
-#'   get an SE.
+#'   effects), \eqn{G^{-1}} is a generalized inverse and only the entries
+#'   whose gradient is orthogonal to the null space of \eqn{G} (the identified
+#'   ones) get an SE.  The null space is found after scaling \eqn{G} to unit
+#'   diagonal, since the coordinates of \eqn{X} and of \eqn{C} can differ by
+#'   many orders of magnitude.
 #' @param X,C The fit (P x Q, Q x K).
 #' @param A Covariates (K x N), full row rank.
 #' @param R Residuals \eqn{Y - XCA} (P x N).
@@ -5507,12 +5509,22 @@ nmfkc.residual.plot <- function(Y, result,
   ## (X, C) -> (XT, T^-1 C) freedom).  An entry whose gradient is orthogonal to
   ## them is identified and gets an SE through the pseudo-inverse; the others
   ## get NA.  With no such direction this is G^-1 S G^-1.
-  eg <- base::eigen(G, symmetric = TRUE)
+  ## G is scaled to unit diagonal first: the coordinates of X (entries of order
+  ## 1/P) and of C (of the order of Y) can differ by many orders of magnitude,
+  ## and a threshold on the eigenvalues of G itself then takes genuine small
+  ## eigenvalues for null directions (on ChickWeight, 1e-2 against 1e7).
+  d0 <- base::sqrt(base::diag(G)); d0[d0 <= 0] <- 1
+  eg <- base::eigen(G / base::outer(d0, d0), symmetric = TRUE)
   pos <- eg$values > 1e-9 * base::max(eg$values)
-  Nv <- eg$vectors[, !pos, drop = FALSE]
-  Gi <- eg$vectors[, pos, drop = FALSE] %*%
-        (base::t(eg$vectors[, pos, drop = FALSE]) / eg$values[pos])
-  ok <- function(g) base::sqrt(base::sum(base::crossprod(Nv, g)^2)) <= 1e-6 * base::sqrt(base::sum(g^2))
+  Ns <- eg$vectors[, !pos, drop = FALSE]                  # null space of the scaled G
+  Gi <- (eg$vectors[, pos, drop = FALSE] %*%
+         (base::t(eg$vectors[, pos, drop = FALSE]) / eg$values[pos])) / base::outer(d0, d0)
+  ## g is orthogonal to the null space of G iff g / d0 is orthogonal to that of
+  ## the scaled G; testing it there keeps the decision free of the scale of Y
+  ok <- function(g) {
+    gs <- g / d0
+    base::sqrt(base::sum(base::crossprod(Ns, gs)^2)) <= 1e-6 * base::sqrt(base::sum(gs^2))
+  }
   est <- base::vapply(base::seq_len(d), function(j) ok(base::replace(base::numeric(d), j, 1)), logical(1))
   if (!base::any(est[nX + base::seq_len(base::nrow(cidx))])) return(NULL)
   U <- base::vapply(cols, function(M) base::colSums(R * (M %*% A)), base::numeric(N))   # N x d
@@ -5531,7 +5543,7 @@ nmfkc.residual.plot <- function(Y, result,
     g <- base::numeric(d); g[i] <- -1                    # X[ref, q] = 1 - sum of the free entries
     X.se[ref[q], q] <- if (ok(g)) base::sqrt(base::max(base::sum(V[i, i, drop = FALSE]), 0)) else NA_real_
   }
-  base::list(vcov = V, C.se = C.se, X.se = X.se, rank.deficiency = base::ncol(Nv))
+  base::list(vcov = V, C.se = C.se, X.se = X.se, rank.deficiency = base::ncol(Ns))
 }
 
 
