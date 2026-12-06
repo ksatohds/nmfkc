@@ -81,6 +81,11 @@
 #'       column of \eqn{X}). Default \code{0.5 / P}, half the value of a uniform
 #'       basis.}
 #'     \item{\code{alpha}}{Level of the test. Default \code{0.05}.}
+#'     \item{\code{screen}}{Logical. Drop from the candidates every column of
+#'       \eqn{\hat\Xi} whose sum is not significantly positive (one-sided
+#'       \eqn{t} at \code{alpha}). Default \code{TRUE}; \code{FALSE} gives the
+#'       test without screening, as in version 1.0.6 and earlier. See
+#'       Details.}
 #'     \item{\code{start}}{Starting point of the repair: \code{"nearest"}
 #'       (default; the point of the region closest to \code{object}'s \eqn{C})
 #'       or \code{"center"} (the point closest to the midpoints of the ranges
@@ -173,6 +178,22 @@
 #' (intersection--union test). \code{rho.max} is the largest \code{rho} not
 #' rejected, an upper confidence bound of the size of the anchors.
 #'
+#' \emph{Screening of the columns} (\code{screen = TRUE}, the default). An
+#' anchor column needs a positive column sum \eqn{s_l = \sum_p \Xi_{pl}} (the
+#' column sum of \eqn{C}). A column whose sum is near zero or negative has all
+#' its entries near zero: its off-diagonal zeros are never rejected, and its
+#' size condition \eqn{\Xi \ge \rho s} holds trivially when \eqn{s \le 0}, so a
+#' candidate using it would survive whatever the data, and a non-rejection
+#' would say nothing about anchors. Columns whose \eqn{\hat s_l} is not
+#' significantly positive (one-sided \eqn{t} at \code{alpha}, HC1, \eqn{t_{N-R}})
+#' are therefore dropped from the candidates, and \eqn{H(\rho)} is rejected if
+#' fewer than \code{rank} columns remain; \code{pi.max}, \code{rho.max} and
+#' \code{pi.point} use the remaining columns too. A true anchor column has
+#' \eqn{s_l > 0} and passes the screening with probability tending to one, so
+#' the level is kept pointwise; for a column sum near zero the screening may
+#' add rejections, as weak anchors do for \code{rho}. When every column
+#' passes, the results are those without screening.
+#'
 #' The membership probability of a row (its share in the representative where
 #' the columns \eqn{L} are pure, \eqn{X = \Xi_L S_L^{-1}}) is reported, not
 #' used for the decision at \code{pi = 1}: \code{pi.max} is 1 when
@@ -242,7 +263,10 @@
 #'   (decision at \code{pi}, \code{rho}), \code{pi.max}, \code{rho.max},
 #'   \code{pi.point} (point estimate of the attainable membership
 #'   probability), \code{crit} (critical value), \code{candidate} (rows and
-#'   columns of a surviving candidate, or \code{NULL}).}
+#'   columns of a surviving candidate, or \code{NULL}), \code{screen},
+#'   \code{colsum.t} (\eqn{t} of each column sum of \eqn{\hat\Xi}),
+#'   \code{crit.screen} (its critical value) and \code{screened} (the columns
+#'   dropped by the screening, named by \code{rownames(A)}).}
 #' \item{Xi.hat}{The maximum over the model (P x R); \code{NULL} if
 #'   \code{R > rank}.}
 #' \item{C.region.lower, C.region.upper}{Identification region of \eqn{C}
@@ -346,6 +370,7 @@ nmfkc.ident <- function(object, Y = NULL, A = NULL, ...) {
   pi0      <- opt("pi", 1)
   rho0     <- opt("rho", 0.5 / P)
   alpha    <- opt("alpha", 0.05)
+  screen   <- !base::isFALSE(opt("screen", TRUE))
   start    <- base::match.arg(opt("start", "nearest"), c("nearest", "center"))
   region   <- !base::isFALSE(opt("region", TRUE))
   ci       <- base::isTRUE(opt("ci", FALSE))
@@ -373,15 +398,25 @@ nmfkc.ident <- function(object, Y = NULL, A = NULL, ...) {
   f <- .nid.ols(Y, A)
   crit.rho <- stats::qt(1 - alpha / Q^2, N - R)       # H(rho): Q(Q-1) off-diagonal entries and Q sizes
   crit.pi  <- stats::qt(1 - alpha / (2 * Q), N - R)   # membership contrasts (pi.max, pi < 1): 2Q per candidate
-  dec <- if (pi0 >= 1) .nid.decide.rho(f, Q, rho0, crit.rho) else .nid.decide(f, Q, pi0, rho0, crit.pi)
+  ## screening (screen = TRUE): only columns whose sum is significantly positive (one-sided t at alpha)
+  ## can be anchor columns; with every column passing, the decisions are those without screening
+  colsum.t <- .nid.colsum.t(f)
+  crit.screen <- stats::qt(1 - alpha, N - R)
+  cols <- if (screen) base::which(colsum.t > crit.screen) else base::seq_len(R)
+  dec <- if (pi0 >= 1) .nid.decide.rho(f, Q, rho0, crit.rho, cols = cols) else
+    .nid.decide(f, Q, pi0, rho0, crit.pi, cols)
+  out.cols <- base::setdiff(base::seq_len(R), cols)
   test <- base::list(pi = pi0, rho = rho0, alpha = alpha, reject = dec$reject,
-                     pi.max = .nid.max.pi(f, Q, rho0, crit.rho, crit.pi),
-                     rho.max = .nid.max.rho(f, Q, crit.rho),
-                     pi.point = .nid.pi.point(f, Q, rho0)$value,
+                     pi.max = .nid.max.pi(f, Q, rho0, crit.rho, crit.pi, cols),
+                     rho.max = .nid.max.rho(f, Q, crit.rho, cols),
+                     pi.point = .nid.pi.point(f, Q, rho0, cols)$value,
                      crit = if (pi0 >= 1) crit.rho else crit.pi,
                      candidate = if (dec$reject) NULL else
                        base::list(rows = dec$J, columns = dec$L, row.names = base::rownames(Y)[dec$J],
-                                  column.names = base::rownames(A)[dec$L]))
+                                  column.names = base::rownames(A)[dec$L]),
+                     screen = screen, colsum.t = stats::setNames(colsum.t, base::rownames(A)),
+                     crit.screen = crit.screen,
+                     screened = stats::setNames(out.cols, base::rownames(A)[out.cols]))
 
   out <- base::list(test = test, Xi.hat = NULL, C.region.lower = NULL, C.region.upper = NULL,
                     X.region.lower = NULL, X.region.upper = NULL, identified = NA,
@@ -508,19 +543,35 @@ nmfkc.ident <- function(object, Y = NULL, A = NULL, ...) {
   rec(1, integer(0))
 }
 
-.nid.all.L <- function(R, Q) {
-  cs <- utils::combn(R, Q); pm <- .nid.perms(Q)
+## all ordered column sets of size Q drawn from cols (by default all R columns)
+.nid.all.L <- function(R, Q, cols = base::seq_len(R)) {
+  if (base::length(cols) < Q) return(base::matrix(integer(0), 0, Q))
+  cs <- base::matrix(cols[utils::combn(base::length(cols), Q)], nrow = Q); pm <- .nid.perms(Q)
   base::do.call(base::rbind, base::lapply(base::seq_len(base::ncol(cs)), function(k)
     base::t(base::apply(pm, 1, function(p) cs[p, k]))))
 }
 
 ## Candidates for the decisions: the column sets in increasing order only. Reordering L permutes the
 ## row sets S_q and leaves the existence of a matching unchanged, and the identity order was the first
-## one tried among the Q! orders, so the decision and the reported candidate are the same.
-.nid.comb.L <- function(R, Q) base::t(utils::combn(R, Q))
+## one tried among the Q! orders, so the decision and the reported candidate are the same. Only the
+## columns in cols (those that passed the screening of the column sums) are used; with all columns
+## this is t(combn(R, Q)).
+.nid.comb.L <- function(R, Q, cols = base::seq_len(R)) {
+  if (base::length(cols) < Q) return(base::matrix(integer(0), 0, Q))
+  base::matrix(cols[base::t(utils::combn(base::length(cols), Q))], ncol = Q)
+}
 
-.nid.decide <- function(f, Q, pi, rho, cval) {
-  Ls <- .nid.comb.L(f$R, Q); stR <- .nid.size.t(f, base::seq_len(f$R), rho)
+## one-sided t of the column sums s_l = sum_p Xi[p, l] (HC1), for the screening of candidate columns: a
+## column whose sum is not significantly positive cannot be an anchor column. All its entries are near 0,
+## so its off-diagonal zeros are never rejected, and its size condition Xi >= rho * s holds trivially
+## when s <= 0; a candidate using it would survive whatever the data (a vacuous non-rejection).
+.nid.colsum.t <- function(f) {
+  se <- base::sqrt(base::vapply(base::seq_len(f$R), function(l) base::sum((f$e1 * f$W[l, ])^2), 0) * f$hc)
+  base::ifelse(se > 0, f$s / se, base::ifelse(f$s > 0, Inf, base::ifelse(f$s < 0, -Inf, 0)))
+}
+
+.nid.decide <- function(f, Q, pi, rho, cval, cols = base::seq_len(f$R)) {
+  Ls <- .nid.comb.L(f$R, Q, cols); stR <- .nid.size.t(f, base::seq_len(f$R), rho)
   for (k in base::seq_len(base::nrow(Ls))) {
     L <- Ls[k, ]; pt <- .nid.purity.t(f, L, pi); st <- stR[, L, drop = FALSE]
     S <- base::lapply(base::seq_len(Q), function(q) base::which(pt[, q] >= -cval & st[, q] >= -cval))
@@ -532,8 +583,8 @@ nmfkc.ident <- function(object, Y = NULL, A = NULL, ...) {
 
 ## H(rho): a candidate survives when none of its Q(Q-1) off-diagonal entries is significantly positive and
 ## none of its Q sizes Xi[j, l_q] - rho s_{l_q} is significantly negative (one-sided t at cval each)
-.nid.decide.rho <- function(f, Q, rho, cval, tE = .nid.entry.t(f)) {
-  Ls <- .nid.comb.L(f$R, Q); P <- base::nrow(f$Xi); stR <- .nid.size.t(f, base::seq_len(f$R), rho)
+.nid.decide.rho <- function(f, Q, rho, cval, tE = .nid.entry.t(f), cols = base::seq_len(f$R)) {
+  Ls <- .nid.comb.L(f$R, Q, cols); P <- base::nrow(f$Xi); stR <- .nid.size.t(f, base::seq_len(f$R), rho)
   for (k in base::seq_len(base::nrow(Ls))) {
     L <- Ls[k, ]; st <- stR[, L, drop = FALSE]
     S <- base::lapply(base::seq_len(Q), function(q) {
@@ -548,34 +599,34 @@ nmfkc.ident <- function(object, Y = NULL, A = NULL, ...) {
 
 ## pi.max (reported): 1 when H(rho) is not rejected; otherwise the largest pi not rejected by the membership
 ## contrasts (bisection on [1/Q, 1)); -Inf if rejected at pi = 1/Q
-.nid.max.pi <- function(f, Q, rho, cval.rho, cval.pi) {
-  if (!.nid.decide.rho(f, Q, rho, cval.rho)$reject) return(1)
+.nid.max.pi <- function(f, Q, rho, cval.rho, cval.pi, cols = base::seq_len(f$R)) {
+  if (!.nid.decide.rho(f, Q, rho, cval.rho, cols = cols)$reject) return(1)
   lo <- 1 / Q
-  if (.nid.decide(f, Q, lo, rho, cval.pi)$reject) return(-Inf)
+  if (.nid.decide(f, Q, lo, rho, cval.pi, cols)$reject) return(-Inf)
   hi <- 1
   for (it in 1:30) {
     mid <- (lo + hi) / 2
-    if (.nid.decide(f, Q, mid, rho, cval.pi)$reject) hi <- mid else lo <- mid
+    if (.nid.decide(f, Q, mid, rho, cval.pi, cols)$reject) hi <- mid else lo <- mid
   }
   lo
 }
 
 ## largest rho not rejected by H(rho) (bisection on [0, 1]); -Inf if rejected at rho = 0
-.nid.max.rho <- function(f, Q, cval) {
+.nid.max.rho <- function(f, Q, cval, cols = base::seq_len(f$R)) {
   tE <- .nid.entry.t(f)
-  if (.nid.decide.rho(f, Q, 0, cval, tE)$reject) return(-Inf)
+  if (.nid.decide.rho(f, Q, 0, cval, tE, cols)$reject) return(-Inf)
   lo <- 0; hi <- 1
-  if (!.nid.decide.rho(f, Q, hi, cval, tE)$reject) return(1)
+  if (!.nid.decide.rho(f, Q, hi, cval, tE, cols)$reject) return(1)
   for (it in 1:30) {
     mid <- (lo + hi) / 2
-    if (.nid.decide.rho(f, Q, mid, cval, tE)$reject) hi <- mid else lo <- mid
+    if (.nid.decide.rho(f, Q, mid, cval, tE, cols)$reject) hi <- mid else lo <- mid
   }
   lo
 }
 
 ## point estimate of the attainable membership probability (negative OLS entries counted as 0)
-.nid.pi.point <- function(f, Q, rho) {
-  Ls <- .nid.all.L(f$R, Q); best <- -Inf; arg <- NULL
+.nid.pi.point <- function(f, Q, rho, cols = base::seq_len(f$R)) {
+  Ls <- .nid.all.L(f$R, Q, cols); best <- -Inf; arg <- NULL
   for (k in base::seq_len(base::nrow(Ls))) {
     L <- Ls[k, ]; U <- base::sweep(f$Xi[, L, drop = FALSE], 2, f$s[L], "/")
     Up <- base::pmax(U, 0); sh <- Up / base::pmax(base::rowSums(Up), 1e-300); ok <- U >= rho
@@ -1097,6 +1148,14 @@ print.summary.nmfkc.ident <- function(x, digits = 4, ...) {
     "\nAnchor test H(pi, rho)  [OLS of Xi = XC, HC1, membership contrasts, intersection-union over candidates]\n")
   base::cat(base::sprintf("  at pi = %g, rho = %.3g:  %s   (alpha = %g, critical t = %.3f)\n", t$pi, t$rho,
                           if (t$reject) "rejected" else "not rejected", t$alpha, t$crit))
+  if (base::length(t$screened)) {
+    nm <- base::names(t$screened); if (base::is.null(nm)) nm <- base::as.character(t$screened)
+    base::cat(base::sprintf("  screened out (column sum of Xi.hat not significantly positive, t <= %.3f): %s\n",
+                            t$crit.screen,
+                            base::paste(base::sprintf("%s (t = %.2f)", nm, t$colsum.t[t$screened]), collapse = ", ")))
+    if (!base::is.null(d) && d[["R"]] - base::length(t$screened) < x$rank)
+      base::cat("  fewer columns than the rank remain, so no candidate exists and H(rho) is rejected\n")
+  }
   base::cat(base::sprintf("  pi.max  = %s   (largest membership probability not rejected; point estimate %s)\n",
                           fmt(t$pi.max), fmt(t$pi.point)))
   rm <- if (base::is.finite(t$rho.max) && !base::is.null(d))

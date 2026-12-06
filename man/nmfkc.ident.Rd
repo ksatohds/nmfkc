@@ -28,6 +28,11 @@ which the test decision is reported. Default \code{1} (exact anchors).}
 column of \eqn{X}). Default \code{0.5 / P}, half the value of a uniform
 basis.}
 \item{\code{alpha}}{Level of the test. Default \code{0.05}.}
+\item{\code{screen}}{Logical. Drop from the candidates every column of
+\eqn{\hat\Xi} whose sum is not significantly positive (one-sided
+\eqn{t} at \code{alpha}). Default \code{TRUE}; \code{FALSE} gives the
+test without screening, as in version 1.0.6 and earlier. See
+Details.}
 \item{\code{start}}{Starting point of the repair: \code{"nearest"}
 (default; the point of the region closest to \code{object}'s \eqn{C})
 or \code{"center"} (the point closest to the midpoints of the ranges
@@ -60,7 +65,7 @@ restored on exit.}
 at most \code{zero.tol} times its column (row) maximum counts as 0.
 Default \code{1e-3}. The threshold is relative; the sufficient
 condition does not use it but keeps the rule of \code{summary.nmfkc()}
-(an entry at most 1e-3 in absolute terms, or at most 1\% of the
+(an entry at most 1e-3 in absolute terms, or at most 1\\% of the
 entry it is compared with, counts as 0).}
 \item{\code{move.tol}}{Algebraic check: a remixing counts as moving
 the fit when it changes an entry of \eqn{X} or an entry of \eqn{C}
@@ -85,7 +90,10 @@ fit, by kind), \code{zero.tol}, \code{move.tol}, \code{n.dir}.}
 (decision at \code{pi}, \code{rho}), \code{pi.max}, \code{rho.max},
 \code{pi.point} (point estimate of the attainable membership
 probability), \code{crit} (critical value), \code{candidate} (rows and
-columns of a surviving candidate, or \code{NULL}).}
+columns of a surviving candidate, or \code{NULL}), \code{screen},
+\code{colsum.t} (\eqn{t} of each column sum of \eqn{\hat\Xi}),
+\code{crit.screen} (its critical value) and \code{screened} (the columns
+dropped by the screening, named by \code{rownames(A)}).}
 \item{Xi.hat}{The maximum over the model (P x R); \code{NULL} if
 \code{R > rank}.}
 \item{C.region.lower, C.region.upper}{Identification region of \eqn{C}
@@ -163,6 +171,22 @@ estimates enter the standard errors); a candidate survives if none of them
 rejects, and \eqn{H(\rho)} is rejected if no candidate survives
 (intersection--union test). \code{rho.max} is the largest \code{rho} not
 rejected, an upper confidence bound of the size of the anchors.
+
+\emph{Screening of the columns} (\code{screen = TRUE}, the default). An
+anchor column needs a positive column sum \eqn{s_l = \sum_p \Xi_{pl}} (the
+column sum of \eqn{C}). A column whose sum is near zero or negative has all
+its entries near zero: its off-diagonal zeros are never rejected, and its
+size condition \eqn{\Xi \ge \rho s} holds trivially when \eqn{s \le 0}, so a
+candidate using it would survive whatever the data, and a non-rejection
+would say nothing about anchors. Columns whose \eqn{\hat s_l} is not
+significantly positive (one-sided \eqn{t} at \code{alpha}, HC1, \eqn{t_{N-R}})
+are therefore dropped from the candidates, and \eqn{H(\rho)} is rejected if
+fewer than \code{rank} columns remain; \code{pi.max}, \code{rho.max} and
+\code{pi.point} use the remaining columns too. A true anchor column has
+\eqn{s_l > 0} and passes the screening with probability tending to one, so
+the level is kept pointwise; for a column sum near zero the screening may
+add rejections, as weak anchors do for \code{rho}. When every column
+passes, the results are those without screening.
 
 The membership probability of a row (its share in the representative where
 the columns \eqn{L} are pure, \eqn{X = \Xi_L S_L^{-1}}) is reported, not

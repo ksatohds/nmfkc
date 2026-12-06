@@ -189,3 +189,35 @@ test_that("H(rho) tests the entries of Xi.hat one by one; pi.max = 1 exactly whe
     expect_identical(id$test$pi.max == 1, !id$test$reject)
   }
 })
+
+test_that("screening drops columns whose sum is not significantly positive (no vacuous non-rejection)", {
+  skip_unless_full()
+  set.seed(11); n <- 40
+  X <- cbind(c(0.40, 0.30, 0.20, 0.10, 0.00, 0.00),
+             c(0.00, 0.00, 0.10, 0.20, 0.30, 0.40))
+  ## g1 acts on basis 1 only, g2 on both bases (no anchor column for basis 2), z has no effect at all
+  Th <- cbind(g1 = c(10, 0), g2 = c(2, 8), z = c(0, 0))
+  A <- rbind(g1 = rep(c(1, 0), each = n), g2 = rep(c(0, 1), each = n), z = stats::runif(2 * n))
+  Y <- (X %*% Th %*% A) * exp(matrix(stats::rnorm(6 * 2 * n, sd = 0.1), 6, 2 * n))
+  Y <- pmax(Y, 0); rownames(Y) <- paste0("v", 1:6)
+  f <- nmfkc(Y, A, rank = 2, epsilon = 1e-8, verbose = FALSE)
+  id0 <- nmfkc.ident(f, Y, A, screen = FALSE)
+  id1 <- nmfkc.ident(f, Y, A)
+  ## without screening, a candidate built on the empty column z survives
+  expect_false(id0$test$reject)
+  expect_true("z" %in% id0$test$candidate$column.names)
+  expect_length(id0$test$screened, 0)
+  ## with screening, z is dropped and H(rho) is rejected (basis 2 has no anchor column)
+  expect_identical(names(id1$test$screened), "z")
+  expect_true(id1$test$reject)
+  expect_true(all(id1$test$colsum.t[c("g1", "g2")] > id1$test$crit.screen))
+  expect_output(print(id1), "screened out")
+  ## when no column is screened out, the test is exactly the one without screening
+  d <- make_ident_data(TRUE)
+  fa <- nmfkc(d$Y, d$A, rank = 2, epsilon = 1e-8, verbose = FALSE)
+  a0 <- nmfkc.ident(fa, d$Y, d$A, region = FALSE, screen = FALSE)
+  a1 <- nmfkc.ident(fa, d$Y, d$A, region = FALSE)
+  keep <- c("pi", "rho", "alpha", "reject", "pi.max", "rho.max", "pi.point", "crit", "candidate")
+  expect_length(a1$test$screened, 0)
+  expect_identical(a1$test[keep], a0$test[keep])
+})
