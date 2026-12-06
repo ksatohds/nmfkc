@@ -189,6 +189,12 @@ A list with components:
 \item{X.cluster}{Hard-clustering labels (argmax over \eqn{X.prob} for each row).}
 \item{X.anchor}{Present only when \code{X.anchor} was used: the anchor row
 of each basis, as a named integer vector.}
+\item{X.zero, C.zero}{Present only when a user-supplied \code{X.init}
+matrix (without \code{X.anchor}) or \code{C.init} has zeros: logical
+matrices of the size of \eqn{X} and \eqn{C}, in the final basis order,
+\code{TRUE} where the entry was held at zero for the whole fit.
+\code{\link{nmfkc.inference}} holds \code{C.zero} in every method, and
+\code{X.zero} (like the anchor rows) under \code{method = "refit.basis"}.}
 \item{X.restriction}{The constraint that was applied to the columns of
 \eqn{X}.  It decides how much of the \eqn{(X,C)\to(XT,T^{-1}C)} freedom is
 pinned down, which inference on the latent parameters needs to know.}

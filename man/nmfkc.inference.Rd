@@ -44,10 +44,28 @@ undone: when the factorization is not unique up to one
 (\code{identified.approx = FALSE}, warned), a replicate may land on
 another representative \eqn{(XT, T^{-1}C)} of its own fit, and the
 intervals of \eqn{C} are descriptive.  The re-fits take
-\code{method} and \code{X.restriction} from the fit; anything else
-its call set (\code{X.init}, penalties, ...) must be passed in
-\code{refit.args}, and a warning names what was seen in the call
-but not passed.  They use \code{refit.epsilon} and
+\code{method} and \code{X.restriction} from the fit, and hold the
+zeros the fit held, at the same positions: the anchor rows
+(\code{X.anchor}, passed as the rows found even when the fit chose
+them by \code{"spa"}) and the zeros of a user \code{X.init} or of
+\code{C.init} (recorded as \code{X.zero} and \code{C.zero}).  Anything
+else its call set (a character \code{X.init}, penalties, ...) must be
+passed in \code{refit.args}, and a warning names what was seen in the
+call but not passed.  The \code{SE} column is then the analytic
+standard error with \eqn{X} estimated -- the delta method for the
+minimum-distance fit of the OLS coefficient, one score per sample
+column -- so that it and \code{BSE} describe the same estimator.  It
+is given for every entry the zeros identify: all of them under anchor
+rows of \eqn{X} (with \eqn{C} free or with anchors on both sides);
+under a baseline anchor only the increment basis and the treatment
+effects, the other entries getting \code{NA}.  A zero of \eqn{C} held
+fixed gets SE 0 and no test.  This needs \code{method = "EU"},
+\code{X.restriction = "colSums"}, \code{A} of full row rank with
+fewer rows than columns, and no missing values, penalty or
+\code{Y.weights} in the fit; otherwise \code{SE} stays conditional
+on \eqn{X} and \code{joint.note} says why.  It assumes the entries
+not held at zero are interior, and warns when some are at or below
+\code{boundary.tol}.  They use \code{refit.epsilon} and
 \code{refit.maxit}, so fit the original model as tightly.  The
 replicates' failures, clipping and permutations are in
 \code{refit.info}.}
@@ -119,7 +137,10 @@ components from the input \code{object}, with additional inference components:
 \item{C.ci.lower}{Lower CI bounds for \eqn{C} (Q x K matrix).}
 \item{C.ci.upper}{Upper CI bounds for \eqn{C} (Q x K matrix).}
 \item{coefficients}{Data frame with one row per element of \eqn{C}.
-\code{SE} is always the sandwich standard error and \code{BSE} always the
+\code{SE} is the sandwich standard error conditional on \eqn{\hat X}
+(under \code{method = "refit.basis"} with zeros held in the fit that
+identify it, the analytic one with \eqn{X} estimated; see
+\code{method}) and \code{BSE} always the
 bootstrap one, so the two columns differ; \code{z_value} and \code{p_value}
 use whichever is primary for the chosen \code{method} (bootstrap under
 \code{"refit"} and \code{"refit.basis"}, sandwich under \code{"onestep"}).  \code{on.boundary} flags
@@ -139,6 +160,16 @@ near \eqn{1/2} at the boundary.}
 at 0), \code{perm} (how often each permutation matched the bases;
 \code{"1-2-3"} = kept in order) and \code{refit.args} (the arguments the
 re-fits used).}
+\item{C.se.joint, X.se, vcov.joint}{\code{method = "refit.basis"} with
+zeros held in the fit that identify some entry of \eqn{C} only: the
+analytic standard errors of \eqn{C} and \eqn{X} with \eqn{X} estimated
+(0 where held at zero, \code{NA} where not identified; in each column of
+\eqn{X} the largest free entry follows from the column sum and its SE
+accounts for that), and the covariance of the free entries, named
+\code{"X[p,q]"} and \code{"C[q,l]"}, for contrasts (meaningful for
+identified combinations only).}
+\item{joint.note}{\code{method = "refit.basis"} with zeros held in the fit,
+when the analytic SE was not computed: the reasons.}
 \item{identified.approx}{Logical, an approximate diagnostic of whether the
 factorization is unique up to a permutation of the bases.  The intervals
 are conditional on \eqn{\hat X}; when this is \code{TRUE} they concern the
@@ -167,6 +198,12 @@ Under the working model \eqn{Y = X C A + \varepsilon} where
 \eqn{\varepsilon_{pn} \stackrel{iid}{\sim} N(0, \sigma^2)},
 inference is conducted via sandwich covariance estimation and
 one-step wild bootstrap with non-negative projection.
+
+Zeros of \eqn{C} held in the fit (put in \code{C.init}, recorded by
+\code{\link{nmfkc}} as \code{C.zero}) are held by every method: the
+information is inverted on the other entries only, so their sandwich SE and
+one-step draws are exactly 0; the \code{"refit"} and \code{"refit.basis"}
+re-fits start from \eqn{C} with those zeros; and they get no z- or p-value.
 }
 \examples{
 Y <- matrix(cars$dist, nrow = 1)

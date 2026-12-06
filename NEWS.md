@@ -1,5 +1,48 @@
 # nmfkc (development version)
 
+## `nmfkc.inference(method = "refit.basis")`: zeros held in the fit are held in the re-fits, and the SE column is the analytic one with `X` estimated
+
+A fit can hold entries at zero: the anchor rows of `X.anchor`, and zeros put
+in a user `X.init` matrix or in `C.init`, which the multiplicative updates
+keep. With anchors on both sides this is the estimator that imposes the zeros
+of the anchor test's null hypothesis; with a zero of `X` and zeros of `C` it
+fits a baseline anchor. Two things did not match that estimator under
+`method = "refit.basis"`:
+
+- the re-fits did not hold the zeros (a warning asked for `refit.args`), so
+  the bootstrap described a fit without them;
+- the `SE` column was the sandwich SE conditional on `X`, while `BSE` came
+  from re-fits that re-estimate `X`, and a zero of `C` held in the fit got a
+  positive SE.
+
+`nmfkc()` now records the zeros of a user `X.init` (without `X.anchor`) and of
+`C.init` as `X.zero` and `C.zero` (logical, in the final basis order; added
+only when there are any, so every other fit keeps exactly its fields).
+`nmfkc.inference(method = "refit.basis")` holds these zeros and the anchor
+rows in every re-fit, and its `SE` column is the analytic SE with `X`
+estimated (the delta method for the minimum-distance fit of the OLS
+coefficient, one score per sample column), for every entry the zeros
+identify: all of them with anchors of `X`; with a baseline anchor only the
+increment basis and the treatment effects (`NA` for the others). A zero of
+`C` held fixed gets SE 0 and no test. New fields `C.se.joint`, `X.se` and
+`vcov.joint` (or `joint.note` when the SE could not be computed: it needs
+`method = "EU"`, `X.restriction = "colSums"`, `A` of full row rank with fewer
+rows than columns, and no missing values, penalty or `Y.weights`), and a line
+in `summary()`. On one data set the analytic SE agreed with the bootstrap of
+the re-fits (e.g. 0.135 and 0.133).
+
+The conditional methods had the same defect for zeros of `C` (a zero of `X`
+does not matter when `X` is held): `"onestep"` inverted the information of
+every entry of `C`, so a held zero got a positive SE, positive one-step draws
+and a p-value of 0.5, and the SE of the other entries was too large (0.154
+for 0.129 in the example); the `"refit"` re-fits started from `C = 1`, so
+every replicate estimated the held zeros (all draws positive, an interval
+excluding the estimate 0). Every method now holds the zeros of `C.zero`: the
+information is inverted on the other entries only (`sigma2.used` counts only
+them), the re-fits start from `C` with those zeros, and a held zero gets SE
+0, draws 0 and no test. Fits without such zeros give the same results as
+before; so do objects saved before this version, which carry no `C.zero`.
+
 ## `nmfkc.ident()`: the anchor test screens out columns whose sum is not significantly positive
 
 An anchor column needs a positive column sum of `Xi = XC`. A column whose sum

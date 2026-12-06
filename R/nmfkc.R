@@ -2921,6 +2921,12 @@ print.nmf.rank <- function(x, ...) {
 #' \item{X.cluster}{Hard-clustering labels (argmax over \eqn{X.prob} for each row).}
 #' \item{X.anchor}{Present only when \code{X.anchor} was used: the anchor row
 #'   of each basis, as a named integer vector.}
+#' \item{X.zero, C.zero}{Present only when a user-supplied \code{X.init}
+#'   matrix (without \code{X.anchor}) or \code{C.init} has zeros: logical
+#'   matrices of the size of \eqn{X} and \eqn{C}, in the final basis order,
+#'   \code{TRUE} where the entry was held at zero for the whole fit.
+#'   \code{\link{nmfkc.inference}} holds \code{C.zero} in every method, and
+#'   \code{X.zero} (like the anchor rows) under \code{method = "refit.basis"}.}
 #' \item{X.restriction}{The constraint that was applied to the columns of
 #'   \eqn{X}.  It decides how much of the \eqn{(X,C)\to(XT,T^{-1}C)} freedom is
 #'   pinned down, which inference on the latent parameters needs to know.}
@@ -3300,6 +3306,14 @@ nmfkc <- function(Y, A=NULL, rank=NULL, data, epsilon=1e-4, maxit=5000, verbose=
   }else{
     if(is.null(C.init)) C <- matrix(1, nrow=Q, ncol=D_A) else C <- C.init
   }
+  ## Zeros put in a user-supplied X.init or in C.init are structural: the
+  ## multiplicative updates keep them for the whole fit.  Recorded (only when
+  ## there are any, so every other fit keeps exactly the fields it had) for
+  ## nmfkc.inference(), which holds them fixed; anchors are recorded as X.anchor.
+  X.zero <- if (base::is.null(anchor.rows) && !is.X.scalar && base::is.matrix(X.init) &&
+                base::isTRUE(base::any(X.init == 0, na.rm = TRUE))) base::unname(X.init == 0) else NULL
+  C.zero <- if (!base::is.null(C.init) && base::isTRUE(base::any(C.init == 0, na.rm = TRUE)))
+              base::unname(base::as.matrix(C.init) == 0) else NULL
   hasA <- !is.null(A)
 
   ones_QN <- matrix(1, nrow=Q, ncol=ncol(Y))
@@ -3548,6 +3562,8 @@ nmfkc <- function(Y, A=NULL, rank=NULL, data, epsilon=1e-4, maxit=5000, verbose=
     X <- X[,index,drop=FALSE]; B <- B[index,,drop=FALSE]
     C <- C[index,,drop=FALSE]
     if (!base::is.null(anchor.rows)) anchor.rows <- anchor.rows[index]
+    if (!base::is.null(X.zero)) X.zero <- X.zero[, index, drop = FALSE]
+    if (!base::is.null(C.zero)) C.zero <- C.zero[index, , drop = FALSE]
   }
   rownames(C) <- paste0(prefix,1:nrow(C))
   if (is_gram) {
@@ -3654,6 +3670,12 @@ nmfkc <- function(Y, A=NULL, rank=NULL, data, epsilon=1e-4, maxit=5000, verbose=
   ## fields it had.
   if (!base::is.null(anchor.rows))
     result$X.anchor <- stats::setNames(anchor.rows, base::colnames(X))
+  ## Likewise only when present: the structural zeros of X.init / C.init, in
+  ## the final basis order (TRUE = held at zero for the whole fit).
+  if (!base::is.null(X.zero) && base::identical(base::dim(X.zero), base::dim(X)))
+    result$X.zero <- base::structure(X.zero, dimnames = base::dimnames(X))
+  if (!base::is.null(C.zero) && base::identical(base::dim(C.zero), base::dim(C)))
+    result$C.zero <- base::structure(C.zero, dimnames = base::dimnames(C))
   class(result) <- c("nmfkc", "nmf")
   return(result)
 }
@@ -5303,6 +5325,97 @@ nmfkc.residual.plot <- function(Y, result,
 }
 
 
+#' @title Covariance of (X, C) when zeros held in the fit identify it (Internal)
+#' @description Analytic covariance of the least-squares fit of
+#'   \eqn{Y = XCA + E} with both \eqn{X} (columns summing to 1) and \eqn{C}
+#'   estimated, when the zeros held fixed in the fit (anchor rows of \eqn{X},
+#'   zeros of a user \code{X.init} or of \code{C.init}) make the factorization
+#'   locally unique.  The fit is then the minimum-distance fit of the OLS
+#'   coefficient \eqn{YA^\top(AA^\top)^{-1}} to the model in the metric
+#'   \eqn{AA^\top \otimes I}, so the covariance is \eqn{G^{-1} S G^{-1}} with
+#'   \eqn{G = D^\top (AA^\top \otimes I) D},
+#'   \eqn{S = \frac{N}{N-1}\sum_n u_n u_n^\top},
+#'   \eqn{u_n = D^\top (a_n \otimes e_n)}: \eqn{D} is the derivative of
+#'   \eqn{\mathrm{vec}(XC)} in the free entries (in each column of \eqn{X} the
+#'   largest free entry follows from the column sum), \eqn{a_n} the covariates
+#'   and \eqn{e_n} the residuals of column \eqn{n}, one score per column as in
+#'   the sandwich SE.  It assumes the free entries are interior.  When the
+#'   zeros leave part of the freedom (\eqn{G} singular, e.g. a baseline
+#'   anchor, which identifies only the increment basis and the treatment
+#'   effects), \eqn{G^{-1}} is the pseudo-inverse and only the entries whose
+#'   gradient is orthogonal to the null space of \eqn{G} (the identified ones)
+#'   get an SE.
+#' @param X,C The fit (P x Q, Q x K).
+#' @param A Covariates (K x N), full row rank.
+#' @param R Residuals \eqn{Y - XCA} (P x N).
+#' @param Xz,Cz Logical masks (P x Q, Q x K): \code{TRUE} = held at zero.
+#' @return \code{NULL} when no free entry of \eqn{C} is identified; otherwise
+#'   a list with \code{vcov} (free entries, named \code{"X[p,q]"} /
+#'   \code{"C[q,l]"}), \code{C.se} (Q x K) and \code{X.se} (P x Q) (0 where
+#'   held at zero, \code{NA} where not identified) and \code{rank.deficiency}
+#'   (the dimension of the null space; 0 when every entry is identified).
+#' @keywords internal
+#' @noRd
+.nmfkc.joint.vcov <- function(X, C, A, R, Xz, Cz) {
+  P <- base::nrow(X); Q <- base::ncol(X); K <- base::ncol(C); N <- base::ncol(A)
+  cols <- base::list(); nms <- base::character(0)
+  ref <- base::integer(Q); xfree <- base::vector("list", Q)
+  for (q in base::seq_len(Q)) {
+    Fq <- base::which(!Xz[, q])
+    if (base::length(Fq) == 0L) return(NULL)
+    ref[q] <- Fq[base::which.max(X[Fq, q])]
+    xfree[[q]] <- base::setdiff(Fq, ref[q])
+    for (p in xfree[[q]]) {
+      M <- base::matrix(0, P, K); M[p, ] <- C[q, ]; M[ref[q], ] <- -C[q, ]
+      cols[[base::length(cols) + 1L]] <- M
+      nms <- base::c(nms, base::sprintf("X[%d,%d]", p, q))
+    }
+  }
+  nX <- base::length(cols)
+  cidx <- base::matrix(0L, 0L, 2L)
+  for (l in base::seq_len(K)) for (q in base::seq_len(Q)) if (!Cz[q, l]) {
+    M <- base::matrix(0, P, K); M[, l] <- X[, q]
+    cols[[base::length(cols) + 1L]] <- M
+    nms <- base::c(nms, base::sprintf("C[%d,%d]", q, l))
+    cidx <- base::rbind(cidx, base::c(q, l))
+  }
+  d <- base::length(cols)
+  AAt <- A %*% base::t(A)
+  MW <- base::lapply(cols, function(M) M %*% AAt)        # (AA' x I) vec(M) = vec(M AA')
+  G <- base::matrix(0, d, d)
+  for (j in base::seq_len(d)) for (k in j:d) G[j, k] <- G[k, j] <- base::sum(cols[[j]] * MW[[k]])
+  ## Directions in which XC does not move (the zeros leave part of the
+  ## (X, C) -> (XT, T^-1 C) freedom).  An entry whose gradient is orthogonal to
+  ## them is identified and gets an SE through the pseudo-inverse; the others
+  ## get NA.  With no such direction this is G^-1 S G^-1.
+  eg <- base::eigen(G, symmetric = TRUE)
+  pos <- eg$values > 1e-9 * base::max(eg$values)
+  Nv <- eg$vectors[, !pos, drop = FALSE]
+  Gi <- eg$vectors[, pos, drop = FALSE] %*%
+        (base::t(eg$vectors[, pos, drop = FALSE]) / eg$values[pos])
+  ok <- function(g) base::sqrt(base::sum(base::crossprod(Nv, g)^2)) <= 1e-6 * base::sqrt(base::sum(g^2))
+  est <- base::vapply(base::seq_len(d), function(j) ok(base::replace(base::numeric(d), j, 1)), logical(1))
+  if (!base::any(est[nX + base::seq_len(base::nrow(cidx))])) return(NULL)
+  U <- base::vapply(cols, function(M) base::colSums(R * (M %*% A)), base::numeric(N))   # N x d
+  U <- base::matrix(U, N, d)
+  S <- base::crossprod(U); if (N > 1) S <- (N / (N - 1)) * S
+  V <- Gi %*% S %*% Gi
+  V <- (V + base::t(V)) / 2
+  base::dimnames(V) <- base::list(nms, nms)
+  se <- base::ifelse(est, base::sqrt(base::pmax(base::diag(V), 0)), NA_real_)
+  C.se <- base::matrix(0, Q, K)
+  if (base::nrow(cidx)) C.se[cidx] <- se[nX + base::seq_len(base::nrow(cidx))]
+  X.se <- base::matrix(0, P, Q); k <- 0L
+  for (q in base::seq_len(Q)) {
+    i <- k + base::seq_along(xfree[[q]]); k <- k + base::length(xfree[[q]])
+    if (base::length(i)) X.se[xfree[[q]], q] <- se[i]
+    g <- base::numeric(d); g[i] <- -1                    # X[ref, q] = 1 - sum of the free entries
+    X.se[ref[q], q] <- if (ok(g)) base::sqrt(base::max(base::sum(V[i, i, drop = FALSE]), 0)) else NA_real_
+  }
+  base::list(vcov = V, C.se = C.se, X.se = X.se, rank.deficiency = base::ncol(Nv))
+}
+
+
 #' @title Statistical inference for the parameter matrix C (Theta)
 #' @description
 #' \code{nmfkc.inference} performs statistical inference on the parameter matrix
@@ -5314,6 +5427,12 @@ nmfkc.residual.plot <- function(Y, result,
 #' \eqn{\varepsilon_{pn} \stackrel{iid}{\sim} N(0, \sigma^2)},
 #' inference is conducted via sandwich covariance estimation and
 #' one-step wild bootstrap with non-negative projection.
+#'
+#' Zeros of \eqn{C} held in the fit (put in \code{C.init}, recorded by
+#' \code{\link{nmfkc}} as \code{C.zero}) are held by every method: the
+#' information is inverted on the other entries only, so their sandwich SE and
+#' one-step draws are exactly 0; the \code{"refit"} and \code{"refit.basis"}
+#' re-fits start from \eqn{C} with those zeros; and they get no z- or p-value.
 #'
 #' @param object An object of class \code{"nmfkc"} returned by \code{\link{nmfkc}}.
 #' @param Y Observation matrix (P x N). Must match the data used in \code{nmfkc()}.
@@ -5348,10 +5467,28 @@ nmfkc.residual.plot <- function(Y, result,
 #'       (\code{identified.approx = FALSE}, warned), a replicate may land on
 #'       another representative \eqn{(XT, T^{-1}C)} of its own fit, and the
 #'       intervals of \eqn{C} are descriptive.  The re-fits take
-#'       \code{method} and \code{X.restriction} from the fit; anything else
-#'       its call set (\code{X.init}, penalties, ...) must be passed in
-#'       \code{refit.args}, and a warning names what was seen in the call
-#'       but not passed.  They use \code{refit.epsilon} and
+#'       \code{method} and \code{X.restriction} from the fit, and hold the
+#'       zeros the fit held, at the same positions: the anchor rows
+#'       (\code{X.anchor}, passed as the rows found even when the fit chose
+#'       them by \code{"spa"}) and the zeros of a user \code{X.init} or of
+#'       \code{C.init} (recorded as \code{X.zero} and \code{C.zero}).  Anything
+#'       else its call set (a character \code{X.init}, penalties, ...) must be
+#'       passed in \code{refit.args}, and a warning names what was seen in the
+#'       call but not passed.  The \code{SE} column is then the analytic
+#'       standard error with \eqn{X} estimated -- the delta method for the
+#'       minimum-distance fit of the OLS coefficient, one score per sample
+#'       column -- so that it and \code{BSE} describe the same estimator.  It
+#'       is given for every entry the zeros identify: all of them under anchor
+#'       rows of \eqn{X} (with \eqn{C} free or with anchors on both sides);
+#'       under a baseline anchor only the increment basis and the treatment
+#'       effects, the other entries getting \code{NA}.  A zero of \eqn{C} held
+#'       fixed gets SE 0 and no test.  This needs \code{method = "EU"},
+#'       \code{X.restriction = "colSums"}, \code{A} of full row rank with
+#'       fewer rows than columns, and no missing values, penalty or
+#'       \code{Y.weights} in the fit; otherwise \code{SE} stays conditional
+#'       on \eqn{X} and \code{joint.note} says why.  It assumes the entries
+#'       not held at zero are interior, and warns when some are at or below
+#'       \code{boundary.tol}.  They use \code{refit.epsilon} and
 #'       \code{refit.maxit}, so fit the original model as tightly.  The
 #'       replicates' failures, clipping and permutations are in
 #'       \code{refit.info}.}
@@ -5422,7 +5559,10 @@ nmfkc.residual.plot <- function(Y, result,
 #' \item{C.ci.lower}{Lower CI bounds for \eqn{C} (Q x K matrix).}
 #' \item{C.ci.upper}{Upper CI bounds for \eqn{C} (Q x K matrix).}
 #' \item{coefficients}{Data frame with one row per element of \eqn{C}.
-#'   \code{SE} is always the sandwich standard error and \code{BSE} always the
+#'   \code{SE} is the sandwich standard error conditional on \eqn{\hat X}
+#'   (under \code{method = "refit.basis"} with zeros held in the fit that
+#'   identify it, the analytic one with \eqn{X} estimated; see
+#'   \code{method}) and \code{BSE} always the
 #'   bootstrap one, so the two columns differ; \code{z_value} and \code{p_value}
 #'   use whichever is primary for the chosen \code{method} (bootstrap under
 #'   \code{"refit"} and \code{"refit.basis"}, sandwich under \code{"onestep"}).  \code{on.boundary} flags
@@ -5442,6 +5582,16 @@ nmfkc.residual.plot <- function(Y, result,
 #'   at 0), \code{perm} (how often each permutation matched the bases;
 #'   \code{"1-2-3"} = kept in order) and \code{refit.args} (the arguments the
 #'   re-fits used).}
+#' \item{C.se.joint, X.se, vcov.joint}{\code{method = "refit.basis"} with
+#'   zeros held in the fit that identify some entry of \eqn{C} only: the
+#'   analytic standard errors of \eqn{C} and \eqn{X} with \eqn{X} estimated
+#'   (0 where held at zero, \code{NA} where not identified; in each column of
+#'   \eqn{X} the largest free entry follows from the column sum and its SE
+#'   accounts for that), and the covariance of the free entries, named
+#'   \code{"X[p,q]"} and \code{"C[q,l]"}, for contrasts (meaningful for
+#'   identified combinations only).}
+#' \item{joint.note}{\code{method = "refit.basis"} with zeros held in the fit,
+#'   when the analytic SE was not computed: the reasons.}
 #' \item{identified.approx}{Logical, an approximate diagnostic of whether the
 #'   factorization is unique up to a permutation of the bases.  The intervals
 #'   are conditional on \eqn{\hat X}; when this is \code{TRUE} they concern the
@@ -5536,8 +5686,19 @@ nmfkc.inference <- function(object, Y, A = NULL,
 
   R_C <- Y - XB   # P x N  residuals
 
-  # sigma2 estimate (denominator: PN - QK)
-  denom <- max(P * N - Q * K, 1)
+  ## Zeros of C held in the fit (C.init, recorded as C.zero) are not estimated:
+  ## every method holds them.  The information is inverted on the other
+  ## entries only (so the sandwich SE and the one-step draws of a held zero are
+  ## exactly 0), the "refit" re-fits start from C with those zeros, and they get
+  ## no test.  Fits without such zeros take exactly the previous path.
+  Cz0 <- if (!is.null(object$C.zero) && identical(dim(object$C.zero), dim(C_mat)) &&
+             any(object$C.zero)) unname(object$C.zero) else NULL
+  freeC <- if (!is.null(Cz0)) !as.vector(Cz0) else NULL
+  ## start for re-fits holding the zeros: the fit, any other entry at 0 lifted so that it stays free
+  lift <- function(M, z) { M[!z & M <= 0] <- max(M) * 1e-6; M }
+
+  # sigma2 estimate (denominator: PN - number of estimated entries of C)
+  denom <- max(P * N - (if (is.null(freeC)) Q * K else sum(freeC)), 1)
   sigma2.used <- sum(R_C^2) / denom
 
   # Information matrix: I = sigma^{-2} (AA' x X'X)
@@ -5547,10 +5708,16 @@ nmfkc.inference <- function(object, Y, A = NULL,
   Info <- Info_core / max(sigma2.used, 1e-12)
   Info <- Info + diag(cov.ridge, nrow(Info))
 
-  Hinv <- tryCatch(solve(Info), error = function(e) {
-    if (requireNamespace("MASS", quietly = TRUE)) MASS::ginv(Info)
+  inv <- function(M) tryCatch(solve(M), error = function(e) {
+    if (requireNamespace("MASS", quietly = TRUE)) MASS::ginv(M)
     else stop("Information matrix singular; install MASS package.")
   })
+  if (is.null(freeC)) {
+    Hinv <- inv(Info)
+  } else {
+    Hinv <- matrix(0, Q * K, Q * K)
+    if (any(freeC)) Hinv[freeC, freeC] <- inv(Info[freeC, freeC, drop = FALSE])
+  }
 
   # Per-column score vectors S_n, shared by the sandwich covariance and
   # the one-step wild bootstrap (previously computed twice).
@@ -5604,6 +5771,45 @@ nmfkc.inference <- function(object, Y, A = NULL,
                       X.held = isTRUE(xr == "fixed"), sep.tol = sep.tol,
                       zero.tol = boundary.tol, pin.tol = pin.tol)
 
+  ## Zeros held fixed in the fit: the anchor rows of X (X.anchor), the zeros of a
+  ## user X.init (X.zero) and of C.init (C.zero).  Under method = "refit.basis"
+  ## the re-fits hold them too, and when they identify the factorization the SE
+  ## column is the analytic covariance with X estimated (.nmfkc.joint.vcov), so
+  ## that SE and BSE describe the same estimator.  The other methods are
+  ## conditional on X and do not use them.
+  Xz <- if (!is.null(object$X.anchor)) .nmfkc_anchor_mask(unname(object$X.anchor), P, Q)
+        else if (!is.null(object$X.zero)) unname(object$X.zero) else NULL
+  Cz <- if (!is.null(object$C.zero) && identical(dim(object$C.zero), dim(C_mat)))
+          unname(object$C.zero) else NULL
+  held <- method == "refit.basis" && (!is.null(Xz) || !is.null(Cz))
+  joint <- NULL; joint.note <- NULL
+  if (held) {
+    if (is.null(Xz)) Xz <- matrix(FALSE, P, Q)
+    if (is.null(Cz)) Cz <- matrix(FALSE, Q, K)
+    cl <- if (!is.null(object$call)) as.list(object$call) else list()
+    pen <- names(cl)[names(cl) %in% c("C.L1", "lambda", "X.L2.ortho", "lambda.ortho",
+                                      "X.L2.smooth", "Y.weights")]
+    pen <- pen[!vapply(pen, function(a) is.numeric(cl[[a]]) && all(cl[[a]] == 0), logical(1))]
+    joint.note <- c(if (!identical(object$method, "EU")) "method is not \"EU\"",
+                    if (!isTRUE(xr == "colSums")) "X.restriction is not \"colSums\"",
+                    if (is.null(A.arg)) "no covariates",
+                    if (K >= N || qr(A)$rank < K) "A is not of full row rank with fewer rows than columns",
+                    if (isTRUE(object$n.missing > 0)) "Y has missing values",
+                    if (length(pen)) paste("the fit used", paste(pen, collapse = ", ")))
+    if (!length(joint.note)) {
+      joint <- .nmfkc.joint.vcov(X, C_mat, A, R_C, Xz, Cz)
+      if (is.null(joint)) joint.note <- "the zeros held fixed do not identify any entry of C"
+    }
+    if (!is.null(joint)) {
+      joint.note <- NULL
+      n.edge <- sum(X[!Xz] <= boundary.tol) + sum(C_mat[!Cz] <= boundary.tol)
+      if (n.edge > 0)
+        warning(sprintf(paste0("method = \"refit.basis\": %d entr%s of X or C not held at zero ",
+                               "%s at or below boundary.tol; the analytic SE assumes they are interior."),
+                        n.edge, if (n.edge == 1) "y" else "ies", if (n.edge == 1) "is" else "are"))
+    }
+  }
+
   if (isTRUE(wild.bootstrap)) {
     if (method == "onestep") {
       # score_mat was already built above (shared with the sandwich step)
@@ -5616,13 +5822,22 @@ nmfkc.inference <- function(object, Y, A = NULL,
       ## (as in nmfkc.ar.latent.inference).  A permutation is all that can be
       ## undone: when the factorization is not unique up to one, a replicate
       ## may land on another representative (X T, T^-1 C) of its own fit.
-      if (Q > 1L && !isTRUE(v$identified.approx))
+      if (Q > 1L && !isTRUE(v$identified.approx) && !isTRUE(joint$rank.deficiency == 0))
         warning("method = \"refit.basis\": the factorization is not unique up to a permutation ",
                 "of the bases (see $identification), so the replicates are matched only by ",
                 "permuting the bases; their spread mixes sampling variation with the choice ",
                 "among equivalent fits, and the intervals of C are descriptive.")
       fit.args <- c(list(method = object$method, X.restriction = object$X.restriction),
                     if (isTRUE(object$X.restriction == "fixed")) list(X.init = X))
+      ## The zeros held in the fit are held in every re-fit, at the same
+      ## positions (as the analytic SE takes them): the anchor rows as given
+      ## rows, and the other zeros through starts at the fit with exactly those
+      ## zeros (any other entry at 0 is lifted, so that it stays free).
+      if (held) {
+        if (!is.null(object$X.anchor)) fit.args$X.anchor <- unname(object$X.anchor)
+        else if (any(Xz) && !isTRUE(object$X.restriction == "fixed")) fit.args$X.init <- lift(unname(X), Xz)
+        if (any(Cz)) fit.args$C.init <- lift(unname(C_mat), Cz)
+      }
       ra <- .refit.args.collect(fit.args, object$call, extra_args$refit.args)
       if (length(ra$unseen))
         warning("method = \"refit.basis\": the original fit was called with ",
@@ -5662,10 +5877,18 @@ nmfkc.inference <- function(object, Y, A = NULL,
       ## criteria would be computed and thrown away wild.B times over.  Stated
       ## rather than inherited from the default, so this stays true if the
       ## default ever moves back.
-      refit.fun <- function(Ys) nmfkc(Ys, A = A, rank = Qrank,
-                                      X.init = X, X.restriction = "fixed",
-                                      epsilon = refit.epsilon, maxit = refit.maxit,
-                                      detail = "fast", verbose = FALSE)$C
+      refit.fun <- if (is.null(Cz0)) {
+        function(Ys) nmfkc(Ys, A = A, rank = Qrank,
+                           X.init = X, X.restriction = "fixed",
+                           epsilon = refit.epsilon, maxit = refit.maxit,
+                           detail = "fast", verbose = FALSE)$C
+      } else {
+        C.start <- lift(unname(C_mat), Cz0)          # the held zeros are held in every re-fit
+        function(Ys) nmfkc(Ys, A = A, rank = Qrank,
+                           X.init = X, X.restriction = "fixed", C.init = C.start,
+                           epsilon = refit.epsilon, maxit = refit.maxit,
+                           detail = "fast", verbose = FALSE)$C
+      }
       C_boot <- .boot.refit(XB, R_C, refit.fun, wild.B,
                             dist = wild.dist, seed = wild.seed,
                             unit = wild.unit,
@@ -5681,7 +5904,8 @@ nmfkc.inference <- function(object, Y, A = NULL,
   }
 
   # Primary SE driving z / p: bootstrap SE under "refit" / "refit.basis", sandwich under "onestep"
-  C.se <- if (refit.any && !is.null(C.se.boot)) C.se.boot else C.se.sandwich
+  C.se <- if (refit.any && !is.null(C.se.boot)) C.se.boot
+          else if (!is.null(joint)) joint$C.se else C.se.sandwich
 
   # ---- Coefficients table ----
   ## SE is always the sandwich SE and BSE always the bootstrap one, so the two
@@ -5691,7 +5915,9 @@ nmfkc.inference <- function(object, Y, A = NULL,
   ## (C.se: bootstrap under "refit", sandwich under "onestep"), so the reported
   ## test is unchanged -- only the SE column is now informative.
   Estimate <- as.vector(C_mat)
-  SE <- as.vector(C.se.sandwich)
+  ## Under "refit.basis" with zeros that identify the fit, SE is the analytic SE
+  ## with X estimated, matching the bootstrap in BSE (see .nmfkc.joint.vcov).
+  SE <- if (!is.null(joint)) as.vector(joint$C.se) else as.vector(C.se.sandwich)
   BSE <- if (!is.null(C.se.boot)) as.vector(C.se.boot) else rep(NA_real_, length(Estimate))
   se_primary <- as.vector(C.se)
   z_value <- ifelse(se_primary > 0, Estimate / se_primary, NA_real_)
@@ -5704,6 +5930,11 @@ nmfkc.inference <- function(object, Y, A = NULL,
     p_value <- ifelse(is.finite(z_value), stats::pnorm(z_value, lower.tail = FALSE), NA_real_)
   } else {
     p_value <- ifelse(is.finite(z_value), 1 - stats::pchisq(z_value^2, df = 1), NA_real_)
+  }
+  ## A zero of C held in the fit (and by every method) is not estimated: no test.
+  if (!is.null(freeC)) {
+    z_value[!freeC] <- NA_real_
+    p_value[!freeC] <- NA_real_
   }
 
   # Row/column labels for C (rows = Basis, cols = Covariate)
@@ -5757,6 +5988,16 @@ nmfkc.inference <- function(object, Y, A = NULL,
   ## "refit.basis" only: failed re-fits, the share of Y* clipped at 0, how often
   ## each permutation matched the bases, and the arguments of the re-fits.
   if (!is.null(refit.info)) object$refit.info <- refit.info
+  ## "refit.basis" with zeros held in the fit only: the analytic SE of C and X
+  ## with X estimated and the covariance of the free entries, or why it was not
+  ## computed (then SE stays conditional on X).
+  if (!is.null(joint)) {
+    object$C.se.joint <- structure(joint$C.se, dimnames = dimnames(C_mat))
+    object$X.se       <- structure(joint$X.se, dimnames = dimnames(X))
+    object$vcov.joint <- joint$vcov
+  } else if (!is.null(joint.note)) {
+    object$joint.note <- joint.note
+  }
   object$identified.approx <- v$identified.approx
   object$identification    <- v$identification
   class(object) <- c("nmfkc.inference", "nmf.inference", "nmfkc", "nmf")
@@ -5783,6 +6024,10 @@ summary.nmfkc.inference <- function(object, ...) {
   ans$identification    <- object$identification
   ans$rank              <- ncol(object$X)
   ans$boot.method       <- object$boot.method
+  ## present only for "refit.basis" with zeros held in the fit
+  ans$se.joint   <- if (!is.null(object$C.se.joint)) TRUE
+  ans$se.joint.partial <- if (base::anyNA(object$C.se.joint)) TRUE
+  ans$joint.note <- object$joint.note
   class(ans) <- "summary.nmfkc.inference"
   return(ans)
 }
@@ -5814,6 +6059,14 @@ print.summary.nmfkc.inference <- function(x, digits = max(3L, getOption("digits"
   cond <- if (rb) "basis re-estimated in each replicate, matched by permutation" else "conditional on X"
   cat(sprintf("Inference (%s):\n", cond))
   cat("  sigma^2:  ", format(x$sigma2.used, digits = digits), "\n")
+  if (isTRUE(x$se.joint)) {
+    cat("  SE:        analytic with X estimated; the zeros held in the fit are held in the re-fits too\n")
+    if (isTRUE(x$se.joint.partial))
+      cat("             (NA: an entry the zeros do not identify; its BSE and interval are descriptive)\n")
+  } else if (!is.null(x$joint.note)) {
+    cat("  SE:        conditional on X (analytic SE with X estimated not computed: ",
+        paste(x$joint.note, collapse = "; "), ")\n", sep = "")
+  }
   ## Objects saved before the diagnostic existed carry no identified.approx.
   .ident.print.line(x$identified.approx, x$identification, x$rank)
 

@@ -100,3 +100,146 @@ test_that("cores = 2 gives the same draws as cores = 1 (refit and refit.basis)",
     expect_identical(a$coefficients, b$coefficients)
   }
 })
+
+## ---- zeros held in the fit (anchors, zeros of X.init / C.init) ----
+
+make_a2_data <- function(seed = 20261206, n = 30) {
+  set.seed(seed)
+  X <- rbind(c(.30, 0), c(0, .25), c(.20, .15), c(.15, .25), c(.20, .15), c(.15, .20))
+  X <- sweep(X, 2, colSums(X), "/")
+  Th <- rbind(c(10, 0, 6), c(0, 8, 5))
+  g <- rep(1:3, each = n); A <- t(sapply(1:3, function(k) as.numeric(g == k)))
+  rownames(A) <- paste0("g", 1:3)
+  Y <- pmax(X %*% Th %*% A + matrix(stats::rnorm(6 * 3 * n, sd = 0.3), 6, 3 * n), 0)
+  rownames(Y) <- paste0("v", 1:6)
+  list(Y = Y, A = A)
+}
+
+## The analytic SE with X estimated, written out independently: the anchor
+## diagonal follows from the column sum (another choice of the dependent entry
+## than nmfkc's, which must not change the SE of C).
+direct_joint_se <- function(f, Y, A, J, Lz) {
+  X <- f$X; C <- f$C; P <- nrow(X); Q <- ncol(X); K <- ncol(C); N <- ncol(Y)
+  e <- function(i, n) { v <- numeric(n); v[i] <- 1; v }
+  D <- NULL; nmC <- NULL
+  for (q in 1:Q) for (j in setdiff(1:P, J))
+    D <- cbind(D, as.vector(outer(e(j, P), C[q, ])) - as.vector(outer(e(J[q], P), C[q, ])))
+  for (l in 1:K) for (q in 1:Q) if (!Lz[q, l]) {
+    D <- cbind(D, as.vector(outer(X[, q], e(l, K)))); nmC <- rbind(nmC, c(q, l)) }
+  W <- kronecker(A %*% t(A), diag(P)); R <- Y - X %*% C %*% A
+  G <- t(D) %*% W %*% D
+  U <- t(sapply(1:N, function(n) t(D) %*% kronecker(A[, n], R[, n])))
+  V <- solve(G) %*% ((N / (N - 1)) * crossprod(U)) %*% solve(G)
+  se <- sqrt(diag(V)); out <- matrix(0, Q, K)
+  out[nmC] <- se[ncol(D) - nrow(nmC) + seq_len(nrow(nmC))]
+  out
+}
+
+test_that("zeros of X.init and C.init are recorded as X.zero / C.zero, in the final basis order", {
+  skip_unless_full()
+  d <- make_a2_data()
+  C0 <- matrix(1, 2, 3); C0[2, 1] <- 0; C0[1, 2] <- 0
+  f <- nmfkc(d$Y, d$A, rank = 2, X.anchor = c(1, 2), C.init = C0, epsilon = 1e-10, verbose = FALSE)
+  expect_identical(unname(f$C.zero), C0 == 0)
+  expect_true(all(f$C[f$C.zero] == 0))
+  expect_null(f$X.zero)                               # anchors are recorded as X.anchor
+  X0 <- matrix(1, 6, 2); X0[1, 2] <- 0                 # a baseline-type zero; bases may be reordered
+  g <- nmfkc(d$Y, d$A, rank = 2, X.init = X0, C.init = C0, epsilon = 1e-10, verbose = FALSE)
+  expect_true(all(g$X[g$X.zero] == 0) && sum(g$X.zero) == 1 && all(g$C[g$C.zero] == 0))
+  expect_identical(which(g$X.zero[1, ]), which(g$X[1, ] == 0))
+  h <- nmfkc(d$Y, d$A, rank = 2, epsilon = 1e-10, verbose = FALSE)
+  expect_null(h$X.zero); expect_null(h$C.zero)
+})
+
+test_that("refit.basis with anchors on both sides: re-fits hold the zeros, SE is the analytic one", {
+  skip_unless_full()
+  d <- make_a2_data()
+  C0 <- matrix(1, 2, 3); C0[2, 1] <- 0; C0[1, 2] <- 0
+  f <- nmfkc(d$Y, d$A, rank = 2, X.anchor = c(1, 2), C.init = C0, epsilon = 1e-12, maxit = 2e5,
+             verbose = FALSE)
+  r <- expect_no_warning(nmfkc.inference(f, d$Y, d$A, method = "refit.basis", wild.B = 20, wild.seed = 3))
+  expect_identical(r$refit.info$refit.args$X.anchor, c(1L, 2L))
+  expect_true(all(r$refit.info$refit.args$C.init[C0 == 0] == 0))
+  expect_true(all(r$C.boot.draws[c(2, 3), ] == 0))    # vec positions of C[2,1] and C[1,2]
+  expect_equal(r$coefficients$SE, as.vector(direct_joint_se(f, d$Y, d$A, 1:2, C0 == 0)),
+               tolerance = 1e-8)
+  expect_identical(r$coefficients$SE, as.vector(unname(r$C.se.joint)))
+  expect_true(all(is.na(r$coefficients$p_value[c(2, 3)])))
+  expect_true(all(r$X.se[cbind(1:2, 2:1)] == 0) && all(r$X.se[cbind(1:2, 1:2)] > 0))
+  expect_identical(dim(r$vcov.joint), c(12L, 12L))   # 2 x 4 free entries of X, 6 - 2 of C
+  expect_null(r$joint.note)
+  expect_output(print(summary(r)), "analytic with X estimated")
+  ## without the bootstrap the analytic SE drives z and p
+  r0 <- nmfkc.inference(f, d$Y, d$A, method = "refit.basis", wild.bootstrap = FALSE)
+  expect_identical(r0$coefficients$SE, r$coefficients$SE)
+  expect_identical(unname(r0$C.se), unname(r0$C.se.joint))
+  ## the other methods are conditional on X and unchanged by the recorded zeros
+  ro <- nmfkc.inference(f, d$Y, d$A, wild.bootstrap = FALSE)
+  expect_null(ro$C.se.joint); expect_null(ro$joint.note)
+  expect_identical(ro$coefficients$SE, as.vector(ro$C.se.sandwich))
+})
+
+test_that("refit.basis with a baseline anchor: SE for the identified entries only, invariant", {
+  skip_unless_full()
+  d <- make_a2_data()
+  X0 <- matrix(1, 6, 2); X0[1, 2] <- 0
+  C0 <- matrix(1, 2, 3); C0[1, 2:3] <- 0
+  f <- nmfkc(d$Y, d$A, rank = 2, X.init = X0, C.init = C0, epsilon = 1e-12, maxit = 2e5,
+             verbose = FALSE)
+  inc <- unname(which(f$X[1, ] == 0)); lev <- 3L - inc
+  r <- suppressWarnings(nmfkc.inference(f, d$Y, d$A, method = "refit.basis", wild.B = 10))
+  S <- r$C.se.joint
+  expect_true(all(is.finite(S[inc, 2:3]) & S[inc, 2:3] > 0))   # the treatment effects
+  expect_true(all(is.na(S[, 1])))                              # level / increment at group 1 move
+  expect_true(all(S[lev, 2:3] == 0))                           # held at zero
+  expect_true(all(is.finite(r$X.se[, inc])) && all(is.na(r$X.se[, lev])))
+  expect_true(all(r$C.boot.draws[as.vector(unname(f$C.zero)), ] == 0))
+  expect_output(print(summary(r)), "do not identify")
+  ## another representative (X T, T^-1 C) of the same fit gives the same SE for the identified entries
+  Tm <- diag(2); Tm[inc, lev] <- 0; Tm[lev, lev] <- 0.9; Tm[inc, lev] <- 0.1
+  X2 <- f$X %*% Tm; C2 <- solve(Tm, f$C)
+  J1 <- nmfkc:::.nmfkc.joint.vcov(f$X, f$C, d$A, d$Y - f$X %*% f$C %*% d$A, unname(f$X.zero), unname(f$C.zero))
+  J2 <- nmfkc:::.nmfkc.joint.vcov(X2, C2, d$A, d$Y - X2 %*% C2 %*% d$A, unname(f$X.zero), unname(f$C.zero))
+  expect_equal(J1$C.se[inc, 2:3], J2$C.se[inc, 2:3], tolerance = 1e-6)
+  expect_equal(J1$X.se[, inc], J2$X.se[, inc], tolerance = 1e-6)
+  expect_identical(J1$rank.deficiency, 1L)
+})
+
+test_that("refit.basis: zeros that identify no entry of C leave SE conditional, with the reason", {
+  skip_unless_full()
+  d <- make_a2_data()
+  X0 <- matrix(1, 6, 2); X0[1, 2] <- 0                 # one zero of X, none of C
+  f <- nmfkc(d$Y, d$A, rank = 2, X.init = X0, epsilon = 1e-10, verbose = FALSE)
+  r <- suppressWarnings(nmfkc.inference(f, d$Y, d$A, method = "refit.basis", wild.B = 3))
+  expect_null(r$C.se.joint)
+  expect_match(r$joint.note, "do not identify")
+  r0 <- nmfkc.inference(f, d$Y, d$A, wild.bootstrap = FALSE)
+  expect_identical(r$coefficients$SE, r0$coefficients$SE)
+  expect_output(print(summary(r)), "not computed")
+})
+
+test_that("onestep and refit hold the zeros of C.zero: SE and draws 0, no test, sandwich on the free entries", {
+  skip_unless_full()
+  d <- make_a2_data()
+  C0 <- matrix(1, 2, 3); C0[2, 1] <- 0; C0[1, 2] <- 0
+  f <- nmfkc(d$Y, d$A, rank = 2, X.anchor = c(1, 2), C.init = C0, epsilon = 1e-12, maxit = 2e5,
+             verbose = FALSE)
+  held <- as.vector(C0 == 0)
+  r1 <- nmfkc.inference(f, d$Y, d$A, wild.B = 30)
+  expect_true(all(r1$C.boot.draws[held, ] == 0))
+  expect_true(all(r1$coefficients$SE[held] == 0) && all(is.na(r1$coefficients$p_value[held])))
+  ## the sandwich SE of the free entries inverts the information of the free entries only
+  X <- f$X; C <- f$C; A <- d$A; Y <- d$Y; P <- nrow(Y); N <- ncol(Y)
+  R <- Y - X %*% C %*% A; s2 <- sum(R^2) / (P * N - sum(!held))
+  I <- kronecker(A %*% t(A), crossprod(X)) / s2 + diag(1e-8, 6)
+  S <- Reduce(`+`, lapply(1:N, function(n) tcrossprod(as.vector(-(t(X) %*% R[, n]) %*% t(A[, n])) / s2))) *
+       N / (N - 1)
+  Hf <- solve(I[!held, !held])
+  expect_equal(r1$coefficients$SE[!held], sqrt(diag(Hf %*% S[!held, !held] %*% Hf)), tolerance = 1e-8)
+  expect_equal(r1$sigma2.used, s2)
+  r2 <- nmfkc.inference(f, d$Y, d$A, method = "refit", wild.B = 10)
+  expect_true(all(r2$C.boot.draws[held, ] == 0))
+  expect_true(all(is.na(r2$coefficients$p_value[held])))
+  expect_true(all(r2$coefficients$CI_low[!held] <= r2$coefficients$Estimate[!held] &
+                  r2$coefficients$Estimate[!held] <= r2$coefficients$CI_high[!held]))
+})
