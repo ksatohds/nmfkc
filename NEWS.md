@@ -1,3 +1,32 @@
+# nmfkc (development version)
+
+## `nmfkc.ident()`: a fit with `method = "KL"` gets the algebraic check only
+
+The test, the identification region, the repair and the profile intervals are
+built on the least-squares estimate of `Xi = XC` (and Gaussian errors for the
+intervals). They used to be computed for a KL fit as well, and the repair
+re-fitted it by least squares, since `nmfkc()` was called without `method`.
+For a fit with `method = "KL"` given with `A`, `nmfkc.ident()` now gives the
+algebraic check only, with a message, and `print()` says why. That check looks
+at the fitted `X` and `C` alone, and a remixing leaves `XC` unchanged, so it
+holds for any loss. Results for least-squares fits are unchanged. The help
+also says that `Y.weights` and penalties of a fit are ignored by the test,
+the region and the repair.
+
+## `nmfkc()`: help no longer says the multiplicative updates are monotone
+
+No code changed; results are bit-identical. The C-step uses the fit from the
+start of the iteration (before X is updated and normalized), not the fit with
+the new X, so the objective can rise. In simulations this happened, under
+`X.restriction = "colSums"` or `"colSqSums"` without a penalty, only in the
+first two iterations, which `objfunc.iter` does not record; under `"totalSum"`,
+`"none"` or a penalty it happened later as well. The help of
+`objfunc.increases` and of `X.L2.smooth` said the updates were monotone; both
+are corrected. The textbook form (C multiplied back by the column scale after
+the normalization, the C-step with the new fit) is monotone and reached the
+same best objective in a multi-start comparison, but it changes every fit
+slightly, so it was not adopted.
+
 # nmfkc 1.0.6 (2026-11-30)
 
 ## `nmfkc.ar.latent.inference()`: one-sided p-values for the entries of `G_d` by default

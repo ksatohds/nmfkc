@@ -55,6 +55,14 @@
 #' for a fit without covariates (\eqn{Y \approx XB}, where the test is not
 #' available) and for one with covariates alike.
 #'
+#' The test, the region, the repair and the intervals are built on the
+#' least-squares estimate of \eqn{\Xi} (and Gaussian errors for the
+#' intervals). For a fit with \code{method = "KL"} only the algebraic check is
+#' computed, with a message: it looks at the fitted \eqn{X} and \eqn{C} alone,
+#' and a remixing leaves \eqn{XC}, hence any loss, unchanged. A fit
+#' with \code{Y.weights} or penalties is analysed as if it were unweighted and
+#' unpenalized: \eqn{\hat\Xi}, the test and the repair ignore them.
+#'
 #' @param object An object of class \code{"nmfkc"}
 #'   (\code{X.restriction = "colSums"}, the default), with or without
 #'   covariates.
@@ -252,6 +260,9 @@
 #' \item{C.ci.lower, C.ci.upper}{Profile-likelihood interval of \eqn{C}, which
 #'   contains the identification region (\code{NULL} unless \code{ci = TRUE}).}
 #' \item{ci.level, rank, call}{As named; \code{dims} holds \code{P}, \code{N}, \code{R}.}
+#' \item{skipped}{Only for a fit with \code{method = "KL"} given with
+#'   \code{A}: why the test, the region, the repair and the intervals were not
+#'   computed.}
 #' @seealso \code{\link{nmfkc}}, \code{\link{nmfkc.inference}},
 #'   \code{\link{summary.nmfkc.ident}}, \code{\link{plot.nmfkc.ident}}
 #' @references
@@ -292,17 +303,39 @@ nmfkc.ident <- function(object, Y = NULL, A = NULL, ...) {
     stop("nmfkc.ident() needs a fit with X.restriction = \"colSums\"")
   alg.args <- base::list(zero.tol = opt("zero.tol", 1e-3), move.tol = opt("move.tol", 1e-3),
                          n.dir = opt("ident.n", 2000), seed = opt("seed", 123))
+  ## The test, the region, the repair and the intervals are built on the
+  ## least-squares maximum of Xi = XC (and Gaussian errors for the intervals).
+  ## A fit with another loss (method = "KL") gets the algebraic check only: it
+  ## looks at the fitted X and C alone (remixings leave XC unchanged), so it
+  ## holds for any loss.
+  ls.loss <- base::is.null(object$method) || base::identical(object$method, "EU")
+  skipped <- NULL
+  if (!ls.loss && !base::is.null(A)) {
+    skipped <- base::sprintf("method = \"%s\": the test, region, repair and intervals assume least squares",
+                             object$method)
+    base::message("nmfkc.ident(): the fit uses method = \"", object$method, "\"; the test, the ",
+                  "identification region, the repair and the intervals assume least squares, ",
+                  "so only the algebraic check is done.")
+  }
   ## Without A (a fit without covariates, or no A given), only the algebraic
   ## check on the fitted X and C is possible: the test needs A's residual df.
-  if (base::is.null(A)) {
-    if (!base::is.null(object$criterion$anchors$A.full.rank) && base::isFALSE(object$criterion$anchors$A.full.rank))
-      alg.args$A.full.rank <- FALSE
+  if (base::is.null(A) || !ls.loss) {
+    if (base::is.null(A)) {
+      if (!base::is.null(object$criterion$anchors$A.full.rank) && base::isFALSE(object$criterion$anchors$A.full.rank))
+        alg.args$A.full.rank <- FALSE
+    } else {
+      A <- base::as.matrix(A)
+      alg.args$A <- A
+    }
     out <- base::list(test = NULL, Xi.hat = NULL, C.region.lower = NULL, C.region.upper = NULL,
                       X.region.lower = NULL, X.region.upper = NULL, identified = NA,
                       X = object$X, C = object$C, fit = object, repair = NULL,
                       C.ci.lower = NULL, C.ci.upper = NULL, ci.level = NA, rank = object$rank,
-                      dims = base::c(P = base::nrow(object$X), N = NA, R = NA),
+                      dims = base::c(P = base::nrow(object$X),
+                                     N = if (base::is.null(A)) NA else base::ncol(A),
+                                     R = if (base::is.null(A)) NA else base::nrow(A)),
                       call = base::match.call())
+    out$skipped <- skipped
     out$algebraic <- base::do.call(.nid.algebraic, base::c(base::list(object$X, object$C), alg.args))
     base::class(out) <- "nmfkc.ident"
     return(out)
@@ -1007,11 +1040,13 @@ summary.nmfkc.ident <- function(object, ...) {
       share <- base::max(base::ifelse(w > 0, (co$region_high - co$region_low) / w, 0))
     }
   }
-  base::structure(base::list(test = x$test, dims = x$dims, rank = x$rank, identified = x$identified,
-                             repair = x$repair, region.share = share, ci.level = x$ci.level,
-                             coefficients = co, call = x$call, algebraic = x$algebraic,
-                             X.dim = base::dim(x$X), C.dim = base::dim(x$C)),
-                  class = "summary.nmfkc.ident")
+  s <- base::structure(base::list(test = x$test, dims = x$dims, rank = x$rank, identified = x$identified,
+                                  repair = x$repair, region.share = share, ci.level = x$ci.level,
+                                  coefficients = co, call = x$call, algebraic = x$algebraic,
+                                  X.dim = base::dim(x$X), C.dim = base::dim(x$C)),
+                       class = "summary.nmfkc.ident")
+  s$skipped <- x$skipped          # only for a fit whose loss is not least squares
+  s
 }
 
 ## the algebraic-check block of print.summary.nmfkc.ident()
@@ -1047,8 +1082,10 @@ print.summary.nmfkc.ident <- function(x, digits = 4, ...) {
   if (base::is.null(t)) {
     ## no A: the algebraic check only
     if (!base::is.null(x$X.dim))
-      base::cat(base::sprintf("  X: %d x %d,  C: %d x %d,  rank %d  (no A given: the test, region and intervals need Y and A)\n",
-                              x$X.dim[1], x$X.dim[2], x$C.dim[1], x$C.dim[2], x$rank))
+      base::cat(base::sprintf("  X: %d x %d,  C: %d x %d,  rank %d  (%s)\n",
+                              x$X.dim[1], x$X.dim[2], x$C.dim[1], x$C.dim[2], x$rank,
+                              if (base::is.null(x$skipped)) "no A given: the test, region and intervals need Y and A"
+                              else x$skipped))
     .nid.print.algebraic(x$algebraic, digits)
     return(base::invisible(x))
   }

@@ -103,6 +103,9 @@ of \eqn{C} during the re-fit), \code{gap} (largest
 \item{C.ci.lower, C.ci.upper}{Profile-likelihood interval of \eqn{C}, which
 contains the identification region (\code{NULL} unless \code{ci = TRUE}).}
 \item{ci.level, rank, call}{As named; \code{dims} holds \code{P}, \code{N}, \code{R}.}
+\item{skipped}{Only for a fit with \code{method = "KL"} given with
+\code{A}: why the test, the region, the repair and the intervals were not
+computed.}
 }
 \description{
 \code{nmfkc.ident} examines whether the factorization \eqn{Y \approx X C A}
@@ -137,6 +140,14 @@ In every case, with or without covariates, the function also runs an
 It needs neither \code{Y} nor \code{A}, so \code{nmfkc.ident(fit)} works
 for a fit without covariates (\eqn{Y \approx XB}, where the test is not
 available) and for one with covariates alike.
+
+The test, the region, the repair and the intervals are built on the
+least-squares estimate of \eqn{\Xi} (and Gaussian errors for the
+intervals). For a fit with \code{method = "KL"} only the algebraic check is
+computed, with a message: it looks at the fitted \eqn{X} and \eqn{C} alone,
+and a remixing leaves \eqn{XC}, hence any loss, unchanged. A fit
+with \code{Y.weights} or penalties is analysed as if it were unweighted and
+unpenalized: \eqn{\hat\Xi}, the test and the repair ignore them.
 }
 \details{
 \strong{Test.} \eqn{\hat\Xi = Y A^\top (AA^\top)^{-1}} with HC1 standard

@@ -88,7 +88,7 @@ relative to the fit, pass \code{X.L2.ortho = lambda0 * sum(Y^2)}.
 the path-graph Laplacian over the \eqn{P} rows, i.e.\ it penalizes squared
 differences between adjacent rows \eqn{\sum_q\sum_{j\ge 2}(x_{jq}-x_{j-1,q})^2},
 yielding gently-varying (smooth) bases. Integrates with the multiplicative
-updates (non-negativity and monotone descent preserved). Useful when the rows
+updates (non-negativity preserved). Useful when the rows
 of \eqn{Y} have a natural order (e.g.\ time points).
 \item \code{C.L1}: Nonnegative penalty parameter for L1 regularization on \eqn{C} (default: 0).
 Promotes \strong{sparsity in the parameter matrix} \eqn{\Theta} (variable
@@ -211,11 +211,17 @@ fit from iterating forever but makes the number depend on the scale of
 \eqn{Y}.  \code{\link{nmfkc.signed}} divides by \eqn{|f_{i-1}|} instead,
 so the two are comparable only while the objective exceeds 1.}
 \item{objfunc.increases}{Number of steps at which the objective rose,
-counted on the recorded (trimmed) trace.  The multiplicative update is
-monotone by itself, so a positive count means something outside it --- a
-restriction imposed by projection, or a numerical problem --- is pushing
-the iterate back, in which case the fit can oscillate and exhaust
-\code{maxit} instead of converging.}
+counted on the recorded (trimmed) trace.  The updates are not guaranteed
+to be monotone: the \eqn{C}-step uses the fit from the start of the
+iteration, before \eqn{X} was updated and normalized.  Without a penalty
+and with \code{X.restriction = "colSums"} or \code{"colSqSums"}, rises
+were seen in simulations only in the first two iterations, which the
+trimmed trace leaves out; with \code{"totalSum"}, \code{"none"} or a
+penalty they also occur later.  Once \eqn{X} stops changing, the fit at
+the start of the iteration is the current one, so the fixed points are
+those of the standard multiplicative updates.  A large count can also
+point at a numerical problem, in which case the fit can oscillate and
+exhaust \code{maxit} instead of converging.}
 \item{converged}{Logical; whether \code{epsilon.iter} met \code{epsilon}
 before \code{maxit}.  A run that merely exhausted \code{maxit} is
 \code{FALSE}.}

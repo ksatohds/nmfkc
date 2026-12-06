@@ -2822,7 +2822,7 @@ print.nmf.rank <- function(x, ...) {
 #'       the path-graph Laplacian over the \eqn{P} rows, i.e.\ it penalizes squared
 #'       differences between adjacent rows \eqn{\sum_q\sum_{j\ge 2}(x_{jq}-x_{j-1,q})^2},
 #'       yielding gently-varying (smooth) bases. Integrates with the multiplicative
-#'       updates (non-negativity and monotone descent preserved). Useful when the rows
+#'       updates (non-negativity preserved). Useful when the rows
 #'       of \eqn{Y} have a natural order (e.g.\ time points).
 #'     \item \code{C.L1}: Nonnegative penalty parameter for L1 regularization on \eqn{C} (default: 0).
 #'       Promotes **sparsity in the parameter matrix** \eqn{\Theta} (variable
@@ -2943,11 +2943,17 @@ print.nmf.rank <- function(x, ...) {
 #'   \eqn{Y}.  \code{\link{nmfkc.signed}} divides by \eqn{|f_{i-1}|} instead,
 #'   so the two are comparable only while the objective exceeds 1.}
 #' \item{objfunc.increases}{Number of steps at which the objective rose,
-#'   counted on the recorded (trimmed) trace.  The multiplicative update is
-#'   monotone by itself, so a positive count means something outside it --- a
-#'   restriction imposed by projection, or a numerical problem --- is pushing
-#'   the iterate back, in which case the fit can oscillate and exhaust
-#'   \code{maxit} instead of converging.}
+#'   counted on the recorded (trimmed) trace.  The updates are not guaranteed
+#'   to be monotone: the \eqn{C}-step uses the fit from the start of the
+#'   iteration, before \eqn{X} was updated and normalized.  Without a penalty
+#'   and with \code{X.restriction = "colSums"} or \code{"colSqSums"}, rises
+#'   were seen in simulations only in the first two iterations, which the
+#'   trimmed trace leaves out; with \code{"totalSum"}, \code{"none"} or a
+#'   penalty they also occur later.  Once \eqn{X} stops changing, the fit at
+#'   the start of the iteration is the current one, so the fixed points are
+#'   those of the standard multiplicative updates.  A large count can also
+#'   point at a numerical problem, in which case the fit can oscillate and
+#'   exhaust \code{maxit} instead of converging.}
 #' \item{converged}{Logical; whether \code{epsilon.iter} met \code{epsilon}
 #'   before \code{maxit}.  A run that merely exhausted \code{maxit} is
 #'   \code{FALSE}.}
@@ -3400,6 +3406,16 @@ nmfkc <- function(Y, A=NULL, rank=NULL, data, epsilon=1e-4, maxit=5000, verbose=
         X <- xnorm(X)
         tX <- t(X)
       }
+      ## The C-step uses WXB, the fit from the start of the iteration (X before
+      ## its update and normalization), not the fit with the new X, so the
+      ## objective can rise (in simulations only in the first two iterations
+      ## under colSums, later under totalSum / none or with a penalty).  The
+      ## textbook form -- C multiplied back by the column scale of xnorm(), the
+      ## C-step with the new fit -- was checked on 2026-12-06: monotone, the
+      ## same best objective in a multi-start comparison, but every fit changes
+      ## slightly.  It was not adopted, so results stay bit-identical.  The
+      ## fixed points are the same: once X stops changing, WXB is the current
+      ## fit.  The KL and Gram paths follow the same scheme.
       if(is.null(A)) {
         num_C <- tX %*% WY
         den_C <- tX %*% WXB
@@ -3613,8 +3629,10 @@ nmfkc <- function(Y, A=NULL, rank=NULL, data, epsilon=1e-4, maxit=5000, verbose=
     maxit     = maxit,
     epsilon   = epsilon,
     ## Relative change at the last step, and the number of steps at which the
-    ## objective rose (counted on the recorded tail of objfunc.iter).  The MU
-    ## is monotone by itself, so a large count points at a problem.
+    ## objective rose (counted on the recorded tail of objfunc.iter).  The
+    ## updates are not monotone in general (see the C-step of the EU path), but
+    ## under colSums without a penalty rises were seen only in the first two
+    ## iterations, which the tail leaves out; a large count points at a problem.
     epsilon.iter = epsilon.iter,
     objfunc.increases = base::sum(base::diff(objfunc.iter) > 0, na.rm = TRUE),
     converged = (epsilon.iter <= base::abs(epsilon)),

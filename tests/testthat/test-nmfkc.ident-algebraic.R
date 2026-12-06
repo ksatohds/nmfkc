@@ -97,6 +97,27 @@ test_that("nmfkc.ident(fit) without covariates gives the algebraic check only, a
   expect_error(nmfkc.ident(fit, A = diag(2)), "Y is needed")
 })
 
+test_that("a KL fit gets the algebraic check only, with a message, and prints why", {
+  set.seed(1)
+  X <- cbind(c(0.4, 0.3, 0.2, 0.1, 0), c(0, 0.1, 0.2, 0.3, 0.4))
+  A <- rbind(g1 = rep(c(1, 0), each = 20), g2 = rep(c(0, 1), each = 20))
+  Y <- matrix(stats::rpois(200, X %*% diag(c(40, 30)) %*% A), 5, 40)
+  fk <- nmfkc(Y, A, rank = 2, method = "KL", epsilon = 1e-8, verbose = FALSE)
+  expect_message(id <- nmfkc.ident(fk, Y, A, ident.n = 200), "only the algebraic check")
+  expect_null(id$test); expect_null(id$Xi.hat); expect_null(id$X.region.lower)
+  expect_null(id$repair); expect_identical(id$fit, fk)
+  expect_match(id$skipped, "method = \"KL\"")
+  expect_identical(unname(id$dims), c(5L, 40L, 2L))
+  ## the check itself is the one on the fitted X and C, as without Y and A
+  expect_equal(id$algebraic, nmfkc.ident(fk, ident.n = 200)$algebraic)
+  out <- capture.output(print(id))
+  expect_true(any(grepl("assume least squares", out)))
+  expect_false(any(grepl("no A given", out)))
+  ## an EU fit of the same data still gets the test
+  fe <- nmfkc(Y, A, rank = 2, epsilon = 1e-8, verbose = FALSE)
+  expect_false(is.null(expect_silent(nmfkc.ident(fe, Y, A, region = FALSE, ident.n = 50))$test))
+})
+
 test_that("with covariates the earlier components are unchanged and the check is added", {
   set.seed(1)
   X <- cbind(c(0.4, 0.3, 0.2, 0.1, 0), c(0, 0.1, 0.2, 0.3, 0.4))
