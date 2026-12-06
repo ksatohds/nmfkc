@@ -1691,7 +1691,7 @@ plot.nmfkc.ar.latent <- function(x,
 #' P^\ast(\hat G^\ast \ge 2\hat G)} for \eqn{H_0: G = 0}.  It is one-sided by
 #' default (\code{G.p.side = "one.sided"}): \eqn{G_d = \Theta_d X \ge 0}, so
 #' the only alternative is \eqn{G > 0}.  The two-sided
-#' \eqn{\min(1, 2\min(p_1, 1-p_1))} (the only one up to 1.0.6) also uses the
+#' \eqn{\min(1, 2\min(p_1, 1-p_1))} (the only one before 1.0.6) also uses the
 #' lower tail \eqn{1 - p_1}, which is about \eqn{G < 0}; at the boundary, where
 #' the replicates pile up above the estimate, that tail is small and the
 #' two-sided \eqn{p} comes out small (0 for an estimate of exactly 0).  It is
@@ -1746,7 +1746,7 @@ plot.nmfkc.ar.latent <- function(x,
 #'     \item{\code{wild.seed}}{Seed for the bootstrap.  Default 123.}
 #'     \item{\code{G.p.side}}{\code{"one.sided"} (default) or
 #'       \code{"two.sided"} p-values for the entries of \eqn{G_d} (see
-#'       Details; two-sided up to 1.0.6).}
+#'       Details; two-sided before 1.0.6).}
 #'     \item{\code{fit}}{The fitted \code{"nmfkc"} object.  Only needed when
 #'       \code{object} does not carry \code{X} / \code{Theta}.}
 #'     \item{\code{truncate}}{Logical; clip \eqn{Y^\ast} at 0 (default

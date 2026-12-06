@@ -1,5 +1,23 @@
 # nmfkc (development version)
 
+## `nmfkc.ident()`: the anchor test screens out columns whose sum is not significantly positive
+
+An anchor column needs a positive column sum of `Xi = XC`. A column whose sum
+is near zero or negative has all its entries near zero, so its off-diagonal
+zeros are never rejected and its size condition `Xi >= rho * s` holds trivially
+when `s <= 0`: a candidate built on it survived whatever the data, and the
+test reported a non-rejection that said nothing about anchors (found in an
+application where a covariate had a negative column sum). New option
+`screen = TRUE` (default) drops from the candidates every column whose sum is
+not significantly positive (one-sided t at `alpha`, HC1); `H(rho)` is rejected
+when fewer than `rank` columns remain, and `pi.max`, `rho.max` and `pi.point`
+use the remaining columns (`pi.point` used to divide by such sums). The test
+gains `screen`, `colsum.t`, `crit.screen` and `screened`, and `print()` names
+the screened columns. When every column passes, the results are unchanged;
+`screen = FALSE` reproduces the previous test exactly. The identification
+region, the repair, the profile intervals and the algebraic check are
+unchanged.
+
 ## `nmfkc.ident()`: a fit with `method = "KL"` gets the algebraic check only
 
 The test, the identification region, the repair and the profile intervals are
@@ -32,7 +50,7 @@ slightly, so it was not adopted.
 ## `nmfkc.ar.latent.inference()`: one-sided p-values for the entries of `G_d` by default
 
 New option `G.p.side = "one.sided"` (default) or `"two.sided"`, as `C.p.side`
-of `nmfkc.inference()`. Up to 1.0.6 only the two-sided p was reported. The
+of `nmfkc.inference()`. Before 1.0.6 only the two-sided p was reported. The
 default is now one-sided because `G_d = Theta_d X >= 0`, so `H0: G = 0` has
 only the alternative `G > 0`. The two-sided
 `min(1, 2 min(p1, 1 - p1))`, with `p1 = P*(G* >= 2 G)`, also uses the lower
