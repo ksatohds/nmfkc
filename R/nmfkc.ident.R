@@ -175,7 +175,16 @@
 #' \eqn{t} test at \eqn{\alpha/Q^2} (\eqn{t_{N-R}} critical value; no ratios of
 #' estimates enter the standard errors); a candidate survives if none of them
 #' rejects, and \eqn{H(\rho)} is rejected if no candidate survives
-#' (intersection--union test). \code{rho.max} is the largest \code{rho} not
+#' (intersection--union test). When several candidates survive, the one
+#' reported in \code{test$candidate} is the one whose largest off-diagonal
+#' \eqn{t} statistic is smallest, ties broken by the next largest (at
+#' \code{pi < 1}: whose smallest membership \eqn{t} is largest). Up to
+#' version 1.0.6 the first surviving candidate was reported (the rows of
+#' smallest index); for smooth patterns that is often the row next to an
+#' anchor row, whose small loading on the other basis goes undetected, and the
+#' false zero then imposed by \code{X.anchor} biases the anchored fit. The
+#' decision and \code{rho.max}, \code{pi.max}, \code{pi.point} do not depend
+#' on this choice. \code{rho.max} is the largest \code{rho} not
 #' rejected, an upper confidence bound of the size of the anchors.  The zeros
 #' of a surviving candidate are imposed by
 #' \code{nmfkc(Y, A, rank, X.anchor = test$candidate$rows,
@@ -576,43 +585,87 @@ nmfkc.ident <- function(object, Y = NULL, A = NULL, ...) {
   base::ifelse(se > 0, f$s / se, base::ifelse(f$s > 0, Inf, base::ifelse(f$s < 0, -Inf, 0)))
 }
 
-.nid.decide <- function(f, Q, pi, rho, cval, cols = base::seq_len(f$R)) {
+## Choice of the reported candidate among the surviving ones (since 1.0.7). cost[j, q] is the statistic of
+## row j as the anchor of basis q that should be small (under H(rho): its largest off-diagonal t), and S_q
+## the surviving rows. Among the matchings (distinct rows j_q in S_q) the one whose costs, sorted in
+## decreasing order, are lexicographically smallest is chosen: the largest off-diagonal t is minimized,
+## ties are broken by the second largest, and so on (ties after that: rows of smallest index). The first
+## rule ("rows of smallest index") reported, for smooth patterns, the row next to an anchor row, whose
+## small loading on the other basis goes undetected, and the false zero imposed there made the intervals
+## of the anchored fit undercover in finite samples (simulation of the AJMMS sequel, 2026-12-06). With
+## more than enum.max row tuples the largest cost alone is minimized (bisection), ties by smallest index.
+## Returns list(J, v) with v the sorted costs, or NULL if there is no matching.
+.nid.select.rows <- function(S, cost, enum.max = 1e5) {
+  J0 <- .nid.matching(S); if (base::is.null(J0)) return(NULL)
+  Q <- base::length(S)
+  if (base::prod(base::as.numeric(base::lengths(S))) <= enum.max) {
+    tup <- base::as.matrix(base::expand.grid(base::rev(S), KEEP.OUT.ATTRS = FALSE))[, Q:1, drop = FALSE]
+    tup <- tup[base::apply(tup, 1, function(j) !base::anyDuplicated(j)), , drop = FALSE]
+    V <- base::t(base::apply(tup, 1, function(j) base::sort(cost[base::cbind(j, base::seq_len(Q))], decreasing = TRUE)))
+    if (Q == 1) V <- base::matrix(V, ncol = 1)
+    k <- base::do.call(base::order, base::c(base::lapply(base::seq_len(Q), function(i) V[, i]),
+                                            base::lapply(base::seq_len(Q), function(i) tup[, i])))[1]
+    return(base::list(J = base::unname(tup[k, ]), v = V[k, ]))
+  }
+  vals <- base::sort(base::unique(base::unlist(base::lapply(base::seq_len(Q), function(q) cost[S[[q]], q]))))
+  sub <- function(t) base::lapply(base::seq_len(Q), function(q) S[[q]][cost[S[[q]], q] <= t])
+  lo <- 1L; hi <- base::length(vals)
+  while (lo < hi) { mid <- (lo + hi) %/% 2L; if (base::is.null(.nid.matching(sub(vals[mid])))) lo <- mid + 1L else hi <- mid }
+  J <- .nid.matching(sub(vals[lo]))
+  base::list(J = J, v = base::sort(cost[base::cbind(J, base::seq_len(Q))], decreasing = TRUE))
+}
+
+## lexicographic comparison of two sorted cost vectors: TRUE if a is smaller than b
+.nid.lex.less <- function(a, b) { d <- base::which(a != b); base::length(d) > 0 && a[d[1]] < b[d[1]] }
+
+## pi < 1: a candidate survives when its membership contrasts and sizes pass; the reported one maximizes
+## the smallest membership t (cost = -t), as .nid.decide.rho does with the off-diagonal t. With
+## select = FALSE only the decision is needed and the first surviving candidate is returned.
+.nid.decide <- function(f, Q, pi, rho, cval, cols = base::seq_len(f$R), select = TRUE) {
   Ls <- .nid.comb.L(f$R, Q, cols); stR <- .nid.size.t(f, base::seq_len(f$R), rho)
+  best <- NULL
   for (k in base::seq_len(base::nrow(Ls))) {
     L <- Ls[k, ]; pt <- .nid.purity.t(f, L, pi); st <- stR[, L, drop = FALSE]
     S <- base::lapply(base::seq_len(Q), function(q) base::which(pt[, q] >= -cval & st[, q] >= -cval))
-    J <- .nid.matching(S)
-    if (!base::is.null(J)) return(base::list(reject = FALSE, L = L, J = J))
+    if (!select) { J <- .nid.matching(S); if (!base::is.null(J)) return(base::list(reject = FALSE, L = L, J = J)); next }
+    s <- .nid.select.rows(S, -pt)
+    if (!base::is.null(s) && (base::is.null(best) || .nid.lex.less(s$v, best$v))) best <- base::c(s, base::list(L = L))
   }
-  base::list(reject = TRUE, L = NULL, J = NULL)
+  if (base::is.null(best)) base::list(reject = TRUE, L = NULL, J = NULL) else base::list(reject = FALSE, L = best$L, J = best$J)
 }
 
 ## H(rho): a candidate survives when none of its Q(Q-1) off-diagonal entries is significantly positive and
-## none of its Q sizes Xi[j, l_q] - rho s_{l_q} is significantly negative (one-sided t at cval each)
-.nid.decide.rho <- function(f, Q, rho, cval, tE = .nid.entry.t(f), cols = base::seq_len(f$R)) {
+## none of its Q sizes Xi[j, l_q] - rho s_{l_q} is significantly negative (one-sided t at cval each). The
+## reported candidate is the surviving one whose largest off-diagonal t is smallest, ties broken by the
+## next largest (.nid.select.rows), over all column sets; ties after that go to the first column set.
+## With select = FALSE only the decision is needed and the first surviving candidate is returned (as
+## before 1.0.7); the decision itself does not depend on select.
+.nid.decide.rho <- function(f, Q, rho, cval, tE = .nid.entry.t(f), cols = base::seq_len(f$R), select = TRUE) {
   Ls <- .nid.comb.L(f$R, Q, cols); P <- base::nrow(f$Xi); stR <- .nid.size.t(f, base::seq_len(f$R), rho)
+  best <- NULL
   for (k in base::seq_len(base::nrow(Ls))) {
     L <- Ls[k, ]; st <- stR[, L, drop = FALSE]
-    S <- base::lapply(base::seq_len(Q), function(q) {
-      off <- if (Q > 1) base::apply(tE[, L[-q], drop = FALSE], 1, base::max) else base::rep(-Inf, P)
-      base::which(off <= cval & st[, q] >= -cval)
-    })
-    J <- .nid.matching(S)
-    if (!base::is.null(J)) return(base::list(reject = FALSE, L = L, J = J))
+    off <- base::sapply(base::seq_len(Q), function(q)
+      if (Q > 1) base::apply(tE[, L[-q], drop = FALSE], 1, base::max) else base::rep(-Inf, P))
+    off <- base::matrix(off, P, Q)
+    S <- base::lapply(base::seq_len(Q), function(q) base::which(off[, q] <= cval & st[, q] >= -cval))
+    if (!select) { J <- .nid.matching(S); if (!base::is.null(J)) return(base::list(reject = FALSE, L = L, J = J)); next }
+    s <- .nid.select.rows(S, off)
+    if (!base::is.null(s) && (base::is.null(best) || .nid.lex.less(s$v, best$v))) best <- base::c(s, base::list(L = L))
   }
-  base::list(reject = TRUE, L = NULL, J = NULL)
+  if (base::is.null(best)) base::list(reject = TRUE, L = NULL, J = NULL) else base::list(reject = FALSE, L = best$L, J = best$J)
 }
 
 ## pi.max (reported): 1 when H(rho) is not rejected; otherwise the largest pi not rejected by the membership
 ## contrasts (bisection on [1/Q, 1)); -Inf if rejected at pi = 1/Q
 .nid.max.pi <- function(f, Q, rho, cval.rho, cval.pi, cols = base::seq_len(f$R)) {
-  if (!.nid.decide.rho(f, Q, rho, cval.rho, cols = cols)$reject) return(1)
+  if (!.nid.decide.rho(f, Q, rho, cval.rho, cols = cols, select = FALSE)$reject) return(1)
   lo <- 1 / Q
-  if (.nid.decide(f, Q, lo, rho, cval.pi, cols)$reject) return(-Inf)
+  if (.nid.decide(f, Q, lo, rho, cval.pi, cols, select = FALSE)$reject) return(-Inf)
   hi <- 1
   for (it in 1:30) {
     mid <- (lo + hi) / 2
-    if (.nid.decide(f, Q, mid, rho, cval.pi, cols)$reject) hi <- mid else lo <- mid
+    if (.nid.decide(f, Q, mid, rho, cval.pi, cols, select = FALSE)$reject) hi <- mid else lo <- mid
   }
   lo
 }
@@ -620,12 +673,12 @@ nmfkc.ident <- function(object, Y = NULL, A = NULL, ...) {
 ## largest rho not rejected by H(rho) (bisection on [0, 1]); -Inf if rejected at rho = 0
 .nid.max.rho <- function(f, Q, cval, cols = base::seq_len(f$R)) {
   tE <- .nid.entry.t(f)
-  if (.nid.decide.rho(f, Q, 0, cval, tE, cols)$reject) return(-Inf)
+  if (.nid.decide.rho(f, Q, 0, cval, tE, cols, select = FALSE)$reject) return(-Inf)
   lo <- 0; hi <- 1
-  if (!.nid.decide.rho(f, Q, hi, cval, tE, cols)$reject) return(1)
+  if (!.nid.decide.rho(f, Q, hi, cval, tE, cols, select = FALSE)$reject) return(1)
   for (it in 1:30) {
     mid <- (lo + hi) / 2
-    if (.nid.decide.rho(f, Q, mid, cval, tE, cols)$reject) hi <- mid else lo <- mid
+    if (.nid.decide.rho(f, Q, mid, cval, tE, cols, select = FALSE)$reject) hi <- mid else lo <- mid
   }
   lo
 }

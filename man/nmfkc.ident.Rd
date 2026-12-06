@@ -169,7 +169,16 @@ conditions is tested on the entries of \eqn{\hat\Xi} directly by a one-sided
 \eqn{t} test at \eqn{\alpha/Q^2} (\eqn{t_{N-R}} critical value; no ratios of
 estimates enter the standard errors); a candidate survives if none of them
 rejects, and \eqn{H(\rho)} is rejected if no candidate survives
-(intersection--union test). \code{rho.max} is the largest \code{rho} not
+(intersection--union test). When several candidates survive, the one
+reported in \code{test$candidate} is the one whose largest off-diagonal
+\eqn{t} statistic is smallest, ties broken by the next largest (at
+\code{pi < 1}: whose smallest membership \eqn{t} is largest). Up to
+version 1.0.6 the first surviving candidate was reported (the rows of
+smallest index); for smooth patterns that is often the row next to an
+anchor row, whose small loading on the other basis goes undetected, and the
+false zero then imposed by \code{X.anchor} biases the anchored fit. The
+decision and \code{rho.max}, \code{pi.max}, \code{pi.point} do not depend
+on this choice. \code{rho.max} is the largest \code{rho} not
 rejected, an upper confidence bound of the size of the anchors.  The zeros
 of a surviving candidate are imposed by
 \code{nmfkc(Y, A, rank, X.anchor = test$candidate$rows,

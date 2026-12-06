@@ -1,5 +1,19 @@
 # nmfkc (development version)
 
+## `nmfkc.ident()`: the reported candidate is the one with the smallest off-diagonal statistics
+
+When several candidates of the anchor test survive, `test$candidate` is now
+the one whose largest off-diagonal t statistic is smallest, ties broken by the
+next largest (at `pi < 1`: whose smallest membership t is largest), over all
+column sets. Up to 1.0.6 it was the first surviving candidate, with the rows
+of smallest index. For smooth patterns the row next to an anchor row is nearly
+an anchor row: its small loading on the other basis goes undetected, the first
+rule reported it ahead of the anchor row, and the false zero then imposed by
+`X.anchor` made the intervals of the anchored fit undercover (in a simulation
+with eight rows, the true candidate was reported in 2--80% of the replicates
+by the first rule). The decision, `rho.max`, `pi.max` and `pi.point` are
+unchanged; the reported candidate changes only when more than one survives.
+
 ## `nmfkc()`: anchor columns of `C` (`C.anchor`)
 
 New option `C.anchor`, the counterpart of `X.anchor` on the other factor: one
