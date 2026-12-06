@@ -1,5 +1,18 @@
 # nmfkc (development version)
 
+## `nmfkc.ident()`: rejections caused only by the screening are flagged as inconclusive
+
+The anchor test drops the columns whose sum is not significantly positive
+(`screen = TRUE`). When the test rejects but would not reject with all
+columns kept, the rejection rests only on columns that cannot be confirmed to
+be positive: the data neither confirm nor contradict the anchors. Such
+outcomes are now flagged by `test$inconclusive = TRUE` and `print()` says so;
+before, they were printed like any rejection, with `rho.max = -Inf`, and could
+be read as evidence against the anchors. In the simulation of the AJMMS sequel
+with a weak covariate effect (60 subjects), up to 71% of the replicates were
+rejected under true anchors and nearly all of these were inconclusive. Every
+other field of the result and the printed output are unchanged.
+
 ## `nmfkc.ident()`: the reported candidate is the one with the smallest off-diagonal statistics
 
 When several candidates of the anchor test survive, `test$candidate` is now

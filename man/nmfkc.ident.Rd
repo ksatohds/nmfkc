@@ -92,8 +92,10 @@ fit, by kind), \code{zero.tol}, \code{move.tol}, \code{n.dir}.}
 probability), \code{crit} (critical value), \code{candidate} (rows and
 columns of a surviving candidate, or \code{NULL}), \code{screen},
 \code{colsum.t} (\eqn{t} of each column sum of \eqn{\hat\Xi}),
-\code{crit.screen} (its critical value) and \code{screened} (the columns
-dropped by the screening, named by \code{rownames(A)}).}
+\code{crit.screen} (its critical value), \code{screened} (the columns
+dropped by the screening, named by \code{rownames(A)}) and
+\code{inconclusive} (\code{TRUE} when \code{reject} is \code{TRUE} only
+because of the screening: without it a candidate survives).}
 \item{Xi.hat}{The maximum over the model (P x R); \code{NULL} if
 \code{R > rank}.}
 \item{C.region.lower, C.region.upper}{Identification region of \eqn{C}
@@ -189,19 +191,30 @@ estimated and these zeros held at their positions.
 
 \emph{Screening of the columns} (\code{screen = TRUE}, the default). An
 anchor column needs a positive column sum \eqn{s_l = \sum_p \Xi_{pl}} (the
-column sum of \eqn{C}). A column whose sum is near zero or negative has all
-its entries near zero: its off-diagonal zeros are never rejected, and its
-size condition \eqn{\Xi \ge \rho s} holds trivially when \eqn{s \le 0}, so a
-candidate using it would survive whatever the data, and a non-rejection
-would say nothing about anchors. Columns whose \eqn{\hat s_l} is not
-significantly positive (one-sided \eqn{t} at \code{alpha}, HC1, \eqn{t_{N-R}})
-are therefore dropped from the candidates, and \eqn{H(\rho)} is rejected if
-fewer than \code{rank} columns remain; \code{pi.max}, \code{rho.max} and
-\code{pi.point} use the remaining columns too. A true anchor column has
-\eqn{s_l > 0} and passes the screening with probability tending to one, so
-the level is kept pointwise; for a column sum near zero the screening may
-add rejections, as weak anchors do for \code{rho}. When every column
-passes, the results are those without screening.
+column sum of \eqn{C}). A column whose sum is zero has all its entries zero
+(\eqn{\Xi \ge 0}): its off-diagonal zeros are rejected only with the nominal
+probability, and its size condition \eqn{\Xi \ge \rho s} holds trivially, so
+a candidate using it would survive with high probability whatever the other
+columns are, and a non-rejection would say nothing about anchors. Columns
+whose \eqn{\hat s_l} is not significantly positive (one-sided \eqn{t} at
+\code{alpha}, HC1, \eqn{t_{N-R}}) are therefore dropped from the candidates,
+and \eqn{H(\rho)} is rejected if no candidate survives among the remaining
+columns (in particular if fewer than \code{rank} remain); \code{pi.max},
+\code{rho.max} and \code{pi.point} use the remaining columns too. A true
+anchor column has \eqn{s_l > 0} and passes the screening with probability
+tending to one, so the level is kept pointwise; for a column sum near zero
+the screening may add rejections, as weak anchors do for \code{rho}. When
+every column passes, the results are those without screening.
+
+\emph{Inconclusive outcome} (since 1.0.7). A rejection that disappears when
+the screened-out columns are kept rests only on columns whose sum cannot be
+confirmed to be positive: the data neither confirm nor contradict the
+anchors. Such a rejection is flagged by \code{test$inconclusive = TRUE} and
+printed as inconclusive; it should not be read as evidence against the
+anchors (and \code{rho.max = -Inf} then reflects the screening, not a
+rejection of \eqn{H(0)} on all columns). With weak covariate effects these
+outcomes can be frequent; they become rare as the column sums grow relative
+to their standard errors.
 
 The membership probability of a row (its share in the representative where
 the columns \eqn{L} are pure, \eqn{X = \Xi_L S_L^{-1}}) is reported, not

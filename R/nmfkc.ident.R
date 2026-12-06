@@ -195,19 +195,30 @@
 #'
 #' \emph{Screening of the columns} (\code{screen = TRUE}, the default). An
 #' anchor column needs a positive column sum \eqn{s_l = \sum_p \Xi_{pl}} (the
-#' column sum of \eqn{C}). A column whose sum is near zero or negative has all
-#' its entries near zero: its off-diagonal zeros are never rejected, and its
-#' size condition \eqn{\Xi \ge \rho s} holds trivially when \eqn{s \le 0}, so a
-#' candidate using it would survive whatever the data, and a non-rejection
-#' would say nothing about anchors. Columns whose \eqn{\hat s_l} is not
-#' significantly positive (one-sided \eqn{t} at \code{alpha}, HC1, \eqn{t_{N-R}})
-#' are therefore dropped from the candidates, and \eqn{H(\rho)} is rejected if
-#' fewer than \code{rank} columns remain; \code{pi.max}, \code{rho.max} and
-#' \code{pi.point} use the remaining columns too. A true anchor column has
-#' \eqn{s_l > 0} and passes the screening with probability tending to one, so
-#' the level is kept pointwise; for a column sum near zero the screening may
-#' add rejections, as weak anchors do for \code{rho}. When every column
-#' passes, the results are those without screening.
+#' column sum of \eqn{C}). A column whose sum is zero has all its entries zero
+#' (\eqn{\Xi \ge 0}): its off-diagonal zeros are rejected only with the nominal
+#' probability, and its size condition \eqn{\Xi \ge \rho s} holds trivially, so
+#' a candidate using it would survive with high probability whatever the other
+#' columns are, and a non-rejection would say nothing about anchors. Columns
+#' whose \eqn{\hat s_l} is not significantly positive (one-sided \eqn{t} at
+#' \code{alpha}, HC1, \eqn{t_{N-R}}) are therefore dropped from the candidates,
+#' and \eqn{H(\rho)} is rejected if no candidate survives among the remaining
+#' columns (in particular if fewer than \code{rank} remain); \code{pi.max},
+#' \code{rho.max} and \code{pi.point} use the remaining columns too. A true
+#' anchor column has \eqn{s_l > 0} and passes the screening with probability
+#' tending to one, so the level is kept pointwise; for a column sum near zero
+#' the screening may add rejections, as weak anchors do for \code{rho}. When
+#' every column passes, the results are those without screening.
+#'
+#' \emph{Inconclusive outcome} (since 1.0.7). A rejection that disappears when
+#' the screened-out columns are kept rests only on columns whose sum cannot be
+#' confirmed to be positive: the data neither confirm nor contradict the
+#' anchors. Such a rejection is flagged by \code{test$inconclusive = TRUE} and
+#' printed as inconclusive; it should not be read as evidence against the
+#' anchors (and \code{rho.max = -Inf} then reflects the screening, not a
+#' rejection of \eqn{H(0)} on all columns). With weak covariate effects these
+#' outcomes can be frequent; they become rare as the column sums grow relative
+#' to their standard errors.
 #'
 #' The membership probability of a row (its share in the representative where
 #' the columns \eqn{L} are pure, \eqn{X = \Xi_L S_L^{-1}}) is reported, not
@@ -280,8 +291,10 @@
 #'   probability), \code{crit} (critical value), \code{candidate} (rows and
 #'   columns of a surviving candidate, or \code{NULL}), \code{screen},
 #'   \code{colsum.t} (\eqn{t} of each column sum of \eqn{\hat\Xi}),
-#'   \code{crit.screen} (its critical value) and \code{screened} (the columns
-#'   dropped by the screening, named by \code{rownames(A)}).}
+#'   \code{crit.screen} (its critical value), \code{screened} (the columns
+#'   dropped by the screening, named by \code{rownames(A)}) and
+#'   \code{inconclusive} (\code{TRUE} when \code{reject} is \code{TRUE} only
+#'   because of the screening: without it a candidate survives).}
 #' \item{Xi.hat}{The maximum over the model (P x R); \code{NULL} if
 #'   \code{R > rank}.}
 #' \item{C.region.lower, C.region.upper}{Identification region of \eqn{C}
@@ -421,6 +434,12 @@ nmfkc.ident <- function(object, Y = NULL, A = NULL, ...) {
   dec <- if (pi0 >= 1) .nid.decide.rho(f, Q, rho0, crit.rho, cols = cols) else
     .nid.decide(f, Q, pi0, rho0, crit.pi, cols)
   out.cols <- base::setdiff(base::seq_len(R), cols)
+  ## inconclusive (since 1.0.7): a rejection that disappears when the screened-out columns are kept rests only on
+  ## columns whose sum cannot be confirmed to be positive; the data neither confirm nor contradict the anchors
+  ## (for weak covariate effects such rejections can be frequent). Only the decision is needed (select = FALSE).
+  inconclusive <- screen && dec$reject && base::length(out.cols) > 0 &&
+    !(if (pi0 >= 1) .nid.decide.rho(f, Q, rho0, crit.rho, select = FALSE)$reject else
+        .nid.decide(f, Q, pi0, rho0, crit.pi, select = FALSE)$reject)
   test <- base::list(pi = pi0, rho = rho0, alpha = alpha, reject = dec$reject,
                      pi.max = .nid.max.pi(f, Q, rho0, crit.rho, crit.pi, cols),
                      rho.max = .nid.max.rho(f, Q, crit.rho, cols),
@@ -431,7 +450,8 @@ nmfkc.ident <- function(object, Y = NULL, A = NULL, ...) {
                                   column.names = base::rownames(A)[dec$L]),
                      screen = screen, colsum.t = stats::setNames(colsum.t, base::rownames(A)),
                      crit.screen = crit.screen,
-                     screened = stats::setNames(out.cols, base::rownames(A)[out.cols]))
+                     screened = stats::setNames(out.cols, base::rownames(A)[out.cols]),
+                     inconclusive = inconclusive)
 
   out <- base::list(test = test, Xi.hat = NULL, C.region.lower = NULL, C.region.upper = NULL,
                     X.region.lower = NULL, X.region.upper = NULL, identified = NA,
@@ -1215,6 +1235,13 @@ print.summary.nmfkc.ident <- function(x, digits = 4, ...) {
     if (!base::is.null(d) && d[["R"]] - base::length(t$screened) < x$rank)
       base::cat("  fewer columns than the rank remain, so no candidate exists and H(rho) is rejected\n")
   }
+  if (base::isTRUE(t$inconclusive))
+    base::cat(base::sprintf(paste0("  inconclusive: rejected only because %s %s screened out; without screening a",
+                                   " candidate survives,\n  so the data neither confirm nor contradict the anchors",
+                                   " (weak columns; rho.max and pi.max below use the screened columns)\n"),
+                            base::paste(if (base::is.null(base::names(t$screened))) t$screened else base::names(t$screened),
+                                        collapse = ", "),
+                            if (base::length(t$screened) > 1) "were" else "was"))
   base::cat(base::sprintf("  pi.max  = %s   (largest membership probability not rejected; point estimate %s)\n",
                           fmt(t$pi.max), fmt(t$pi.point)))
   rm <- if (base::is.finite(t$rho.max) && !base::is.null(d))
