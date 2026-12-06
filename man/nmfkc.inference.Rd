@@ -47,8 +47,9 @@ intervals of \eqn{C} are descriptive.  The re-fits take
 \code{method} and \code{X.restriction} from the fit, and hold the
 zeros the fit held, at the same positions: the anchor rows
 (\code{X.anchor}, passed as the rows found even when the fit chose
-them by \code{"spa"}) and the zeros of a user \code{X.init} or of
-\code{C.init} (recorded as \code{X.zero} and \code{C.zero}).  Anything
+them by \code{"spa"}), the anchor columns (\code{C.anchor}) and the
+zeros of a user \code{X.init} or of \code{C.init} (recorded as
+\code{X.zero} and \code{C.zero}).  Anything
 else its call set (a character \code{X.init}, penalties, ...) must be
 passed in \code{refit.args}, and a warning names what was seen in the
 call but not passed.  The \code{SE} column is then the analytic
@@ -199,8 +200,9 @@ Under the working model \eqn{Y = X C A + \varepsilon} where
 inference is conducted via sandwich covariance estimation and
 one-step wild bootstrap with non-negative projection.
 
-Zeros of \eqn{C} held in the fit (put in \code{C.init}, recorded by
-\code{\link{nmfkc}} as \code{C.zero}) are held by every method: the
+Zeros of \eqn{C} held in the fit (put in \code{C.init} or given by
+\code{C.anchor}, recorded by \code{\link{nmfkc}} as \code{C.zero}) are held
+by every method: the
 information is inverted on the other entries only, so their sandwich SE and
 one-step draws are exactly 0; the \code{"refit"} and \code{"refit.basis"}
 re-fits start from \eqn{C} with those zeros; and they get no z- or p-value.

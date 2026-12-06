@@ -989,6 +989,59 @@ nmfkc.kernel.beta.cv <- function(Y,rank=2,U,V=NULL,beta=NULL,plot=TRUE,...){
 }
 
 
+## C.anchor: one column of C (a covariate, a row of A) per basis, given as
+## indices or names; basis q is the one anchored at the q-th column given, and
+## C[r, l_q] = 0 (r != q) is held for the whole fit.  Returns the indices.
+.nmfkc_anchor_cols <- function(C.anchor, cn, Q, K, fun = "nmfkc") {
+  if (base::is.character(C.anchor)) {
+    if (base::identical(C.anchor, "spa"))
+      base::stop(fun, "(): C.anchor does not choose columns itself; give one column of C per basis ",
+                 "(e.g. the columns of a candidate of nmfkc.ident()).", call. = FALSE)
+    if (base::is.null(cn))
+      base::stop(fun, "(): C.anchor gives names, but the covariates (rows of A) have none.  ",
+                 "Give indices instead.", call. = FALSE)
+    L <- base::match(C.anchor, cn)
+    if (base::anyNA(L))
+      base::stop(fun, "(): C.anchor names covariate(s) not in A: ",
+                 base::paste(C.anchor[base::is.na(L)], collapse = ", "), ".", call. = FALSE)
+  } else if (base::is.numeric(C.anchor)) {
+    if (base::anyNA(C.anchor) || base::any(C.anchor != base::round(C.anchor)) ||
+        base::any(C.anchor < 1) || base::any(C.anchor > K))
+      base::stop(base::sprintf("%s(): C.anchor must be column indices of C between 1 and nrow(A) = %d.",
+                               fun, K), call. = FALSE)
+    L <- base::as.integer(C.anchor)
+  } else {
+    base::stop(fun, "(): C.anchor must be NULL or one column of C per basis (indices or names).",
+               call. = FALSE)
+  }
+  if (base::length(L) != Q)
+    base::stop(base::sprintf("%s(): C.anchor gives %d column(s), but rank = %d; give one anchor column per basis.",
+                             fun, base::length(L), Q), call. = FALSE)
+  if (base::anyDuplicated(L))
+    base::stop(fun, "(): C.anchor repeats a column; each basis needs its own anchor column.", call. = FALSE)
+  L
+}
+
+
+## Start of X for C.anchor without X.anchor: column q is the anchor column l_q
+## of the OLS coefficient Xi = Y A' (AA')^-1 (with anchor columns, Xi[, l_q] is
+## X[, q] up to scale), negative or zero entries lifted to a small positive
+## value.  NULL when AA' is singular or a column has no positive entry (the
+## caller then uses the ordinary start).
+.nmfkc_anchor_cols_start <- function(Y, A, gram, L, .eps) {
+  Xi <- base::tryCatch(
+    if (!base::is.null(gram)) gram$G0 %*% base::solve(gram$S)
+    else Y %*% base::t(A) %*% base::solve(A %*% base::t(A)),
+    error = function(e) NULL)
+  if (base::is.null(Xi)) return(NULL)
+  X <- Xi[, L, drop = FALSE]
+  if (base::any(base::colSums(X > 0) == 0)) return(NULL)
+  small <- base::max(X) * 1e-3
+  X[X <= small] <- small
+  base::unname(X)
+}
+
+
 ## .nmfkc_anchor_start() for a Y that may be negative (nmfkc.signed).  B0 =
 ## Y[J, ] is then signed and Y B0' can be negative, so the plain
 ## multiplicative update would leave the non-negative orthant; the semi-NMF
@@ -2868,6 +2921,26 @@ print.nmf.rank <- function(x, ...) {
 #'       the bases are not reordered after the fit.  The start is built from
 #'       the anchors, so \code{X.init} is not used (a message says so if it
 #'       was given).  The rows used are returned as \code{X.anchor}.
+#'     \item \code{C.anchor}: Anchor columns of \eqn{C} (covariates), imposed
+#'       as constraints (default \code{NULL}: none).  An anchor column carries
+#'       one basis alone, \eqn{C_{r l_q} = 0} for \eqn{r \ne q}.  Give one
+#'       column per basis, as indices or names of the rows of \code{A}; basis
+#'       \eqn{q} is the one anchored at the \eqn{q}-th column given, the zeros
+#'       are kept for the whole fit, and the bases are not reordered.  Alone it
+#'       identifies the factorization as \code{X.anchor} does, on the other
+#'       side.  With \code{X.anchor} (rows given; row \eqn{q} and column
+#'       \eqn{q} anchor the same basis) it imposes anchors on both sides, the
+#'       zeros of the null hypothesis of the anchor test of
+#'       \code{\link{nmfkc.ident}}: pass the rows and columns of its surviving
+#'       candidate, \code{X.anchor = test$candidate$rows} and
+#'       \code{C.anchor = test$candidate$columns}.  Without \code{X.anchor} or
+#'       \code{X.init}, \eqn{X} starts from the anchor columns of the OLS
+#'       coefficient \eqn{YA^\top(AA^\top)^{-1}}.  Zeros of \code{C.init} are
+#'       kept too (it must be positive at \eqn{C_{q l_q}}), so a pattern that is
+#'       not one anchor column per basis, such as a baseline anchor, is given
+#'       through \code{C.init}.  Needs \code{A}; not with
+#'       \code{X.anchor = "spa"}.  The columns used are returned as
+#'       \code{C.anchor}, and all zeros held in \eqn{C} as \code{C.zero}.
 #'     \item \code{nstart}: Number of random starts for initialization of \eqn{X} (default: 1).
 #'       Used by \code{kmeans} (when \code{X.init = "kmeans"} or \code{"kmeansar"}) and by the
 #'       multi-start evaluation (when \code{X.init = "runif"}).
@@ -2921,8 +2994,11 @@ print.nmf.rank <- function(x, ...) {
 #' \item{X.cluster}{Hard-clustering labels (argmax over \eqn{X.prob} for each row).}
 #' \item{X.anchor}{Present only when \code{X.anchor} was used: the anchor row
 #'   of each basis, as a named integer vector.}
+#' \item{C.anchor}{Present only when \code{C.anchor} was used: the anchor
+#'   column of each basis, as a named integer vector.}
 #' \item{X.zero, C.zero}{Present only when a user-supplied \code{X.init}
-#'   matrix (without \code{X.anchor}) or \code{C.init} has zeros: logical
+#'   matrix (without \code{X.anchor}) has zeros, or \code{C.init} has zeros
+#'   or \code{C.anchor} was used: logical
 #'   matrices of the size of \eqn{X} and \eqn{C}, in the final basis order,
 #'   \code{TRUE} where the entry was held at zero for the whole fit.
 #'   \code{\link{nmfkc.inference}} holds \code{C.zero} in every method, and
@@ -3095,6 +3171,7 @@ nmfkc <- function(Y, A=NULL, rank=NULL, data, epsilon=1e-4, maxit=5000, verbose=
   X.restriction <- if (!base::is.null(extra_args$X.restriction)) extra_args$X.restriction else "colSums"
   X.init <- if (!base::is.null(extra_args$X.init)) extra_args$X.init else "kmeans"
   X.anchor <- extra_args$X.anchor              # NULL: no anchors (see ?nmfkc)
+  C.anchor <- extra_args$C.anchor              # NULL: no anchor columns of C (see ?nmfkc)
   nstart <- if (!base::is.null(extra_args$nstart)) extra_args$nstart else 1
   seed <- if (!base::is.null(extra_args$seed)) extra_args$seed else 123
   ## Keep the self-seeding of this fit out of the caller's random stream.
@@ -3271,10 +3348,41 @@ nmfkc <- function(Y, A=NULL, rank=NULL, data, epsilon=1e-4, maxit=5000, verbose=
     }
   }
 
+  # Anchor columns of C: one covariate per basis that carries that basis alone
+  # (C[r, l_q] = 0 for r != q), kept as exact zeros for the whole fit.  Basis q
+  # is the one anchored at the q-th column given, so the bases are not
+  # reordered; with X.anchor (rows given) the two are paired in that order.
+  anchor.cols <- NULL; X.start.cols <- NULL
+  if (!base::is.null(C.anchor)) {
+    if (base::is.null(A))
+      base::stop("nmfkc(): C.anchor needs covariates A; its columns are covariates (rows of A).",
+                 call. = FALSE)
+    if (base::identical(X.anchor, "spa"))
+      base::stop("nmfkc(): C.anchor pairs basis q with the q-th column given, which the rows chosen by ",
+                 "X.anchor = \"spa\" do not follow; give the anchor rows of X instead.", call. = FALSE)
+    anchor.cols <- .nmfkc_anchor_cols(C.anchor, if (is_gram) gram$rownames else base::rownames(A), Q, D_A)
+    ## Without anchor rows or a start of X, start X from the anchor columns of
+    ## the OLS coefficient, so that the start already pairs basis q with l_q.
+    if (base::is.null(anchor.rows) && base::is.null(extra_args$X.init) &&
+        X.restriction != "fixed" && base::nrow(Y) >= 2)
+      X.start.cols <- .nmfkc_anchor_cols_start(.nmfkc_impute_init(Y, Y.weights, .eps),
+                                               if (is_gram) NULL else A, if (is_gram) gram else NULL,
+                                               anchor.cols, .eps)
+    if (print.dims) {
+      cn <- if (is_gram) gram$rownames else base::rownames(A)
+      lab <- if (!base::is.null(cn)) cn[anchor.cols] else anchor.cols
+      base::message("\nnmfkc(): anchor columns of C as given: ",
+                    base::paste(base::sprintf("%s for %s%d", lab, prefix, base::seq_len(Q)), collapse = ", "),
+                    "; C keeps zeros elsewhere in these columns.")
+    }
+  }
+
   # Initialize X
   is.X.scalar <- FALSE
   if(nrow(Y)>=2){
-    if (!base::is.null(anchor.rows)) {
+    if (!base::is.null(X.start.cols)) {
+      X <- X.start.cols
+    } else if (!base::is.null(anchor.rows)) {
       ## Only the anchors' zeros are constraints: any other zero in the start
       ## is filled, so that it stays a starting value.
       if (!base::is.null(seed)) base::set.seed(seed)
@@ -3306,14 +3414,22 @@ nmfkc <- function(Y, A=NULL, rank=NULL, data, epsilon=1e-4, maxit=5000, verbose=
   }else{
     if(is.null(C.init)) C <- matrix(1, nrow=Q, ncol=D_A) else C <- C.init
   }
-  ## Zeros put in a user-supplied X.init or in C.init are structural: the
-  ## multiplicative updates keep them for the whole fit.  Recorded (only when
-  ## there are any, so every other fit keeps exactly the fields it had) for
-  ## nmfkc.inference(), which holds them fixed; anchors are recorded as X.anchor.
+  if (!base::is.null(anchor.cols)) {
+    if (base::any(C[base::cbind(base::seq_len(Q), anchor.cols)] <= 0))
+      base::stop("nmfkc(): C.init is zero at the anchor column of its own basis (C[q, C.anchor[q]]); ",
+                 "an anchor column carries its basis, so that entry must be positive.", call. = FALSE)
+    for (q in base::seq_len(Q)) C[-q, anchor.cols[q]] <- 0
+  }
+  ## Zeros put in a user-supplied X.init or in C.init, and those of C.anchor,
+  ## are structural: the multiplicative updates keep them for the whole fit.
+  ## Recorded (only when there are any, so every other fit keeps exactly the
+  ## fields it had) for nmfkc.inference(), which holds them fixed; the anchor
+  ## rows of X are recorded as X.anchor.
   X.zero <- if (base::is.null(anchor.rows) && !is.X.scalar && base::is.matrix(X.init) &&
                 base::isTRUE(base::any(X.init == 0, na.rm = TRUE))) base::unname(X.init == 0) else NULL
-  C.zero <- if (!base::is.null(C.init) && base::isTRUE(base::any(C.init == 0, na.rm = TRUE)))
-              base::unname(base::as.matrix(C.init) == 0) else NULL
+  C.zero <- if ((!base::is.null(C.init) || !base::is.null(anchor.cols)) &&
+                base::isTRUE(base::any(C == 0, na.rm = TRUE)))
+              base::unname(base::as.matrix(C) == 0) else NULL
   hasA <- !is.null(A)
 
   ones_QN <- matrix(1, nrow=Q, ncol=ncol(Y))
@@ -3556,7 +3672,8 @@ nmfkc <- function(Y, A=NULL, rank=NULL, data, epsilon=1e-4, maxit=5000, verbose=
   ## Bases are put in order of their centre along the rows -- except when the
   ## anchor rows were given, where basis q is the one anchored at the q-th
   ## given row and reordering would break that correspondence.
-  anchor.keep.order <- !base::is.null(anchor.rows) && !base::identical(X.anchor, "spa")
+  anchor.keep.order <- (!base::is.null(anchor.rows) && !base::identical(X.anchor, "spa")) ||
+                       !base::is.null(anchor.cols)
   if(ncol(X) > 1 && X.restriction != "fixed" && !anchor.keep.order){
     index <- order(matrix(1:nrow(X)/nrow(X),nrow=1) %*% X)
     X <- X[,index,drop=FALSE]; B <- B[index,,drop=FALSE]
@@ -3670,6 +3787,8 @@ nmfkc <- function(Y, A=NULL, rank=NULL, data, epsilon=1e-4, maxit=5000, verbose=
   ## fields it had.
   if (!base::is.null(anchor.rows))
     result$X.anchor <- stats::setNames(anchor.rows, base::colnames(X))
+  if (!base::is.null(anchor.cols))
+    result$C.anchor <- stats::setNames(anchor.cols, base::colnames(X))
   ## Likewise only when present: the structural zeros of X.init / C.init, in
   ## the final basis order (TRUE = held at zero for the whole fit).
   if (!base::is.null(X.zero) && base::identical(base::dim(X.zero), base::dim(X)))
@@ -5428,8 +5547,9 @@ nmfkc.residual.plot <- function(Y, result,
 #' inference is conducted via sandwich covariance estimation and
 #' one-step wild bootstrap with non-negative projection.
 #'
-#' Zeros of \eqn{C} held in the fit (put in \code{C.init}, recorded by
-#' \code{\link{nmfkc}} as \code{C.zero}) are held by every method: the
+#' Zeros of \eqn{C} held in the fit (put in \code{C.init} or given by
+#' \code{C.anchor}, recorded by \code{\link{nmfkc}} as \code{C.zero}) are held
+#' by every method: the
 #' information is inverted on the other entries only, so their sandwich SE and
 #' one-step draws are exactly 0; the \code{"refit"} and \code{"refit.basis"}
 #' re-fits start from \eqn{C} with those zeros; and they get no z- or p-value.
@@ -5470,8 +5590,9 @@ nmfkc.residual.plot <- function(Y, result,
 #'       \code{method} and \code{X.restriction} from the fit, and hold the
 #'       zeros the fit held, at the same positions: the anchor rows
 #'       (\code{X.anchor}, passed as the rows found even when the fit chose
-#'       them by \code{"spa"}) and the zeros of a user \code{X.init} or of
-#'       \code{C.init} (recorded as \code{X.zero} and \code{C.zero}).  Anything
+#'       them by \code{"spa"}), the anchor columns (\code{C.anchor}) and the
+#'       zeros of a user \code{X.init} or of \code{C.init} (recorded as
+#'       \code{X.zero} and \code{C.zero}).  Anything
 #'       else its call set (a character \code{X.init}, penalties, ...) must be
 #'       passed in \code{refit.args}, and a warning names what was seen in the
 #'       call but not passed.  The \code{SE} column is then the analytic
@@ -5837,6 +5958,7 @@ nmfkc.inference <- function(object, Y, A = NULL,
         if (!is.null(object$X.anchor)) fit.args$X.anchor <- unname(object$X.anchor)
         else if (any(Xz) && !isTRUE(object$X.restriction == "fixed")) fit.args$X.init <- lift(unname(X), Xz)
         if (any(Cz)) fit.args$C.init <- lift(unname(C_mat), Cz)
+        if (!is.null(object$C.anchor)) fit.args$C.anchor <- unname(object$C.anchor)   # keeps the basis order
       }
       ra <- .refit.args.collect(fit.args, object$call, extra_args$refit.args)
       if (length(ra$unseen))

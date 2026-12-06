@@ -134,6 +134,26 @@ basis \eqn{q} is then the one anchored at the \eqn{q}-th row given, and
 the bases are not reordered after the fit.  The start is built from
 the anchors, so \code{X.init} is not used (a message says so if it
 was given).  The rows used are returned as \code{X.anchor}.
+\item \code{C.anchor}: Anchor columns of \eqn{C} (covariates), imposed
+as constraints (default \code{NULL}: none).  An anchor column carries
+one basis alone, \eqn{C_{r l_q} = 0} for \eqn{r \ne q}.  Give one
+column per basis, as indices or names of the rows of \code{A}; basis
+\eqn{q} is the one anchored at the \eqn{q}-th column given, the zeros
+are kept for the whole fit, and the bases are not reordered.  Alone it
+identifies the factorization as \code{X.anchor} does, on the other
+side.  With \code{X.anchor} (rows given; row \eqn{q} and column
+\eqn{q} anchor the same basis) it imposes anchors on both sides, the
+zeros of the null hypothesis of the anchor test of
+\code{\link{nmfkc.ident}}: pass the rows and columns of its surviving
+candidate, \code{X.anchor = test$candidate$rows} and
+\code{C.anchor = test$candidate$columns}.  Without \code{X.anchor} or
+\code{X.init}, \eqn{X} starts from the anchor columns of the OLS
+coefficient \eqn{YA^\top(AA^\top)^{-1}}.  Zeros of \code{C.init} are
+kept too (it must be positive at \eqn{C_{q l_q}}), so a pattern that is
+not one anchor column per basis, such as a baseline anchor, is given
+through \code{C.init}.  Needs \code{A}; not with
+\code{X.anchor = "spa"}.  The columns used are returned as
+\code{C.anchor}, and all zeros held in \eqn{C} as \code{C.zero}.
 \item \code{nstart}: Number of random starts for initialization of \eqn{X} (default: 1).
 Used by \code{kmeans} (when \code{X.init = "kmeans"} or \code{"kmeansar"}) and by the
 multi-start evaluation (when \code{X.init = "runif"}).
@@ -189,8 +209,11 @@ A list with components:
 \item{X.cluster}{Hard-clustering labels (argmax over \eqn{X.prob} for each row).}
 \item{X.anchor}{Present only when \code{X.anchor} was used: the anchor row
 of each basis, as a named integer vector.}
+\item{C.anchor}{Present only when \code{C.anchor} was used: the anchor
+column of each basis, as a named integer vector.}
 \item{X.zero, C.zero}{Present only when a user-supplied \code{X.init}
-matrix (without \code{X.anchor}) or \code{C.init} has zeros: logical
+matrix (without \code{X.anchor}) has zeros, or \code{C.init} has zeros
+or \code{C.anchor} was used: logical
 matrices of the size of \eqn{X} and \eqn{C}, in the final basis order,
 \code{TRUE} where the entry was held at zero for the whole fit.
 \code{\link{nmfkc.inference}} holds \code{C.zero} in every method, and

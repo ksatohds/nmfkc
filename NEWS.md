@@ -1,5 +1,23 @@
 # nmfkc (development version)
 
+## `nmfkc()`: anchor columns of `C` (`C.anchor`)
+
+New option `C.anchor`, the counterpart of `X.anchor` on the other factor: one
+column of `C` (a covariate, given by index or by the name of a row of `A`) per
+basis, which carries that basis alone; the zeros `C[r, l_q] = 0` (`r != q`)
+are held for the whole fit, basis `q` is the one anchored at the `q`-th column
+given, and the bases are not reordered. Alone it identifies the factorization
+as `X.anchor` does; with `X.anchor` (rows given, paired in the same order) it
+imposes anchors on both sides, the zeros of the null hypothesis of the anchor
+test of `nmfkc.ident()`, whose surviving candidate is passed as
+`X.anchor = test$candidate$rows, C.anchor = test$candidate$columns`.
+Without `X.anchor` or `X.init`, `X` starts from the anchor columns of the OLS
+coefficient. Zeros of `C.init` are kept as well, so patterns that are not one
+anchor column per basis (a baseline anchor) still go through `C.init`. The
+columns are returned as `C.anchor`, the held zeros as `C.zero`, and
+`nmfkc.inference(method = "refit.basis")` passes `C.anchor` to its re-fits.
+Fits without `C.anchor` are unchanged.
+
 ## `nmfkc.inference(method = "refit.basis")`: zeros held in the fit are held in the re-fits, and the SE column is the analytic one with `X` estimated
 
 A fit can hold entries at zero: the anchor rows of `X.anchor`, and zeros put

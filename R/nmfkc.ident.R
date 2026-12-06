@@ -176,7 +176,13 @@
 #' estimates enter the standard errors); a candidate survives if none of them
 #' rejects, and \eqn{H(\rho)} is rejected if no candidate survives
 #' (intersection--union test). \code{rho.max} is the largest \code{rho} not
-#' rejected, an upper confidence bound of the size of the anchors.
+#' rejected, an upper confidence bound of the size of the anchors.  The zeros
+#' of a surviving candidate are imposed by
+#' \code{nmfkc(Y, A, rank, X.anchor = test$candidate$rows,
+#' C.anchor = test$candidate$columns)} (row \eqn{q} and column \eqn{q} anchor
+#' basis \eqn{q}), and \code{\link{nmfkc.inference}} with
+#' \code{method = "refit.basis"} then gives standard errors with \eqn{X}
+#' estimated and these zeros held at their positions.
 #'
 #' \emph{Screening of the columns} (\code{screen = TRUE}, the default). An
 #' anchor column needs a positive column sum \eqn{s_l = \sum_p \Xi_{pl}} (the
