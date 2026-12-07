@@ -1,5 +1,20 @@
 # nmfkc (development version)
 
+## `nmfkc.inference(method = "refit.basis")`: replicates keep the held zeros in place
+
+The bases of each bootstrap replicate are matched to the original ones by the
+permutation that brings its `X` closest. With zeros held in the fit (`X.anchor`,
+`C.anchor`, zeros of `X.init` or `C.init`) the match now considers only the
+permutations that map the zeros of the replicate onto those of the original
+fit. Before, when a basis was not identified by the held zeros (the level
+basis under a baseline anchor), it moved between replicates and could be
+matched to the wrong basis: the held zeros of one basis then entered the draws
+of the other and the held zeros themselves got a positive bootstrap SE (3 of
+2000 replicates for the chick weight data with a baseline anchor; the
+bootstrap SE of the treatment effects changes from 124.1, 124.4, 89.1 to 124.0,
+123.5, 88.4). Fits without held zeros, and replicates that were matched
+correctly, are unchanged.
+
 ## `nmfkc.ident()`: rejections caused only by the screening are flagged as inconclusive
 
 The anchor test drops the columns whose sum is not significantly positive

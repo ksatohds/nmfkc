@@ -5593,7 +5593,9 @@ nmfkc.residual.plot <- function(Y, result,
 #'       replicate are matched to the original ones by the permutation that
 #'       brings its \eqn{X} closest in squared distance (all permutations up
 #'       to six bases, greedily beyond), as in
-#'       \code{\link{nmfkc.ar.latent.inference}}; SE, CI and p-value are then
+#'       \code{\link{nmfkc.ar.latent.inference}}; with zeros held in the fit,
+#'       only the permutations that map the zeros of the replicate onto
+#'       those of the original fit are considered.  SE, CI and p-value are then
 #'       formed as under \code{"refit"}.  A permutation is all that is
 #'       undone: when the factorization is not unique up to one
 #'       (\code{identified.approx = FALSE}, warned), a replicate may land on
@@ -5988,7 +5990,21 @@ nmfkc.inference <- function(object, Y, A = NULL,
         neg <- mean(Ys < 0)
         fit.list$Y <- pmax(Ys, 0)
         r <- do.call(nmfkc, fit.list)
-        pm <- .align.bases(r$X, X, perms)
+        ## With zeros held, a permutation must also map the zeros of the re-fit
+        ## onto those of the original fit; otherwise a basis that is not
+        ## identified (so that it moves between replicates) can be matched to
+        ## the wrong one, which puts the held zeros of one basis into the draws
+        ## of the other.
+        pp <- perms
+        if (held && !is.null(perms)) {
+          rXz <- if (!is.null(r$X.anchor)) .nmfkc_anchor_mask(unname(r$X.anchor), P, Q)
+                 else if (!is.null(r$X.zero)) unname(r$X.zero) else matrix(FALSE, P, Q)
+          rCz <- if (!is.null(r$C.zero)) unname(r$C.zero) else matrix(FALSE, Q, K)
+          keep <- apply(perms, 1, function(p) identical(rXz[, p, drop = FALSE], Xz) &&
+                                              identical(rCz[p, , drop = FALSE], Cz))
+          if (any(keep)) pp <- perms[keep, , drop = FALSE]
+        }
+        pm <- .align.bases(r$X, X, pp)
         c(as.vector(r$C[pm, , drop = FALSE]), pm, neg)
       }
       out <- .boot.refit(XB, R_C, refit.fun, wild.B,

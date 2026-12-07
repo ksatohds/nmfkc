@@ -281,3 +281,25 @@ test_that("the analytic SE does not depend on the scale of the data (ChickWeight
   expect_equal(J2$C.se, J$C.se * 1000, tolerance = 1e-8)
   expect_equal(J2$X.se, J$X.se, tolerance = 1e-8)
 })
+
+test_that("refit.basis with a baseline anchor: the held zeros stay in place in every replicate", {
+  skip_unless_full()
+  ## The level basis is not identified by the baseline anchor and moves between
+  ## replicates; up to 1.0.6 replicate 316 was matched with the bases swapped,
+  ## which put the held zeros C[level, diets] into the draws of the increment basis.
+  cw <- datasets::ChickWeight
+  full <- names(which(table(cw$Chick) == 12)); cw <- cw[cw$Chick %in% full, ]
+  ch <- unique(as.character(cw$Chick))
+  Y <- sapply(ch, function(x) cw$weight[as.character(cw$Chick) == x])
+  diet <- factor(sapply(ch, function(x) as.character(cw$Diet[as.character(cw$Chick) == x][1])))
+  A <- rbind(intercept = 1, t(stats::model.matrix(~diet)[, -1]))
+  set.seed(1)
+  X0 <- matrix(stats::runif(24), 12, 2); X0[1, 2] <- 0
+  C0 <- matrix(stats::runif(8), 2, 4); C0[1, -1] <- 0
+  f <- nmfkc(Y, A = A, rank = 2, X.init = X0, C.init = C0, epsilon = 1e-12, maxit = 1e6, verbose = FALSE)
+  r <- suppressWarnings(nmfkc.inference(f, Y, A, method = "refit.basis", wild.B = 320, wild.seed = 1))
+  z <- which(as.vector(unname(f$C.zero)))
+  expect_length(z, 3L)
+  expect_true(all(r$C.boot.draws[z, ] == 0))
+  expect_true(all(unname(r$C.se.boot)[unname(f$C.zero)] == 0))
+})

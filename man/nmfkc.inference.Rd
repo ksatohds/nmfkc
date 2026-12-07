@@ -38,7 +38,9 @@ uncertainty of \eqn{\hat X} enters the intervals.  The bases of a
 replicate are matched to the original ones by the permutation that
 brings its \eqn{X} closest in squared distance (all permutations up
 to six bases, greedily beyond), as in
-\code{\link{nmfkc.ar.latent.inference}}; SE, CI and p-value are then
+\code{\link{nmfkc.ar.latent.inference}}; with zeros held in the fit,
+only the permutations that map the zeros of the replicate onto
+those of the original fit are considered.  SE, CI and p-value are then
 formed as under \code{"refit"}.  A permutation is all that is
 undone: when the factorization is not unique up to one
 (\code{identified.approx = FALSE}, warned), a replicate may land on
