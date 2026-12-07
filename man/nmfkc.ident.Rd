@@ -181,7 +181,11 @@ anchor row, whose small loading on the other basis goes undetected, and the
 false zero then imposed by \code{X.anchor} biases the anchored fit. The
 decision and \code{rho.max}, \code{pi.max}, \code{pi.point} do not depend
 on this choice. \code{rho.max} is the largest \code{rho} not
-rejected, an upper confidence bound of the size of the anchors.  The zeros
+rejected, an upper confidence bound of the size of the anchors. The values
+not rejected need not form an interval, because the standard error of a
+size contrast changes with \code{rho}; \code{rho.max} and \code{pi.max}
+are the largest of them (since 1.0.7; before, a bisection could stop at
+the end of a lower interval), and \code{-Inf} if every value is rejected.  The zeros
 of a surviving candidate are imposed by
 \code{nmfkc(Y, A, rank, X.anchor = test$candidate$rows,
 C.anchor = test$candidate$columns)} (row \eqn{q} and column \eqn{q} anchor

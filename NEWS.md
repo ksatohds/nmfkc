@@ -1,5 +1,21 @@
 # nmfkc (development version)
 
+## `nmfkc.ident()`: `rho.max` and `pi.max` are the largest values not rejected
+
+`rho.max` (and `pi.max`) were found by bisection, which assumes that the
+values not rejected form an interval. They need not: the standard error of a
+size (or membership) contrast changes with `rho` (`pi`), so a contrast
+rejected at one value can pass again at a larger one, for instance for a
+column whose sum is positive but weakly determined. The bisection then
+returned the end of a lower interval (0.43 where values up to 0.92 were not
+rejected, in a constructed example), which is too small for an upper
+confidence bound. Both are now computed from the points where a contrast
+equals its critical value (roots of a quadratic), as the largest value not
+rejected, and are `-Inf` only if every value is rejected. When the values not
+rejected form an interval the result is the same up to the precision of the
+former bisection (about 1e-9). The decision of the test, the reported
+candidate and every other field are unchanged.
+
 ## `nmfkc.inference(method = "refit.basis")`: replicates keep the held zeros in place
 
 The bases of each bootstrap replicate are matched to the original ones by the

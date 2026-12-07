@@ -242,3 +242,38 @@ test_that("screening drops columns whose sum is not significantly positive (no v
   expect_identical(a1$test[keep], a0$test[keep])
   expect_false(a1$test$inconclusive)
 })
+
+## Data with given OLS coefficients (P x 2, two groups of n) and HC1 covariance F_l F_l' of column l.
+make_ident_gap <- function(Xi, Fl, n = 50) {
+  P <- nrow(Xi); N <- 2 * n
+  A <- rbind(g1 = rep(c(1, 0), each = n), g2 = rep(c(0, 1), each = n))
+  H <- qr.Q(qr(cbind(1, stats::contr.poly(n)[, 1:P])))[, -1, drop = FALSE]
+  E <- cbind(Fl[[1]] %*% t(H), Fl[[2]] %*% t(H)) * n / sqrt(N / (N - 2))
+  list(Y = Xi %*% A + E, A = A)
+}
+
+test_that("rho.max and pi.max are the largest values not rejected when these do not form an interval", {
+  skip_unless_full()
+  ## rho: not rejected on [0, 0.4296] and [0.6149, 0.9180] (column 1 has a column-sum t of 1.75, below the
+  ## critical value of the test); the bisection of 1.0.6 returned 0.4296
+  d <- make_ident_gap(cbind(c(.70, .02, 1.03), c(.04, 2, .30)),
+                      list(rbind(c(.45, .01, 0), c(0, 0, .04), c(.55, -.01, -.04)), diag(.05, 3)))
+  f <- nmfkc:::.nid.ols(d$Y, d$A); cv <- stats::qt(1 - 0.05 / 4, 98)
+  nr <- function(r) !nmfkc:::.nid.decide.rho(f, 2, r, cv, select = FALSE)$reject
+  expect_identical(c(nr(0.2), nr(0.5), nr(0.8), nr(0.95)), c(TRUE, FALSE, TRUE, FALSE))
+  rm <- nmfkc:::.nid.max.rho(f, 2, cv)
+  expect_equal(rm, 0.9179719, tolerance = 1e-6)
+  expect_true(nr(rm - 1e-8)); expect_false(nr(rm + 1e-8))
+  ## pi at rho = 0: not rejected on [0.5, 0.7009] and [0.8966, 0.9817]; the bisection returned 0.7009
+  d <- make_ident_gap(cbind(c(-.11, .02, 1.09), c(.17, .34, .49)),
+                      list(diag(c(.055, .006, .01)), diag(c(.08, .01, .01))))
+  f <- nmfkc:::.nid.ols(d$Y, d$A)
+  np <- function(p) !nmfkc:::.nid.decide(f, 2, p, 0, cv, select = FALSE)$reject
+  expect_identical(c(np(0.6), np(0.8), np(0.95), np(0.99)), c(TRUE, FALSE, TRUE, FALSE))
+  pm <- nmfkc:::.nid.max.pi(f, 2, 0, cv, cv)
+  expect_equal(pm, 0.9817078, tolerance = 1e-6)
+  expect_true(np(pm - 1e-8)); expect_false(np(pm + 1e-8))
+  ## every value rejected: -Inf
+  f$Xi[] <- 1; f$s <- colSums(f$Xi)
+  expect_identical(nmfkc:::.nid.max.rho(f, 2, cv), -Inf)
+})

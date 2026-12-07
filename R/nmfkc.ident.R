@@ -185,7 +185,11 @@
 #' false zero then imposed by \code{X.anchor} biases the anchored fit. The
 #' decision and \code{rho.max}, \code{pi.max}, \code{pi.point} do not depend
 #' on this choice. \code{rho.max} is the largest \code{rho} not
-#' rejected, an upper confidence bound of the size of the anchors.  The zeros
+#' rejected, an upper confidence bound of the size of the anchors. The values
+#' not rejected need not form an interval, because the standard error of a
+#' size contrast changes with \code{rho}; \code{rho.max} and \code{pi.max}
+#' are the largest of them (since 1.0.7; before, a bisection could stop at
+#' the end of a lower interval), and \code{-Inf} if every value is rejected.  The zeros
 #' of a surviving candidate are imposed by
 #' \code{nmfkc(Y, A, rank, X.anchor = test$candidate$rows,
 #' C.anchor = test$candidate$columns)} (row \eqn{q} and column \eqn{q} anchor
@@ -676,31 +680,92 @@ nmfkc.ident <- function(object, Y = NULL, A = NULL, ...) {
   if (base::is.null(best)) base::list(reject = TRUE, L = NULL, J = NULL) else base::list(reject = FALSE, L = best$L, J = best$J)
 }
 
-## pi.max (reported): 1 when H(rho) is not rejected; otherwise the largest pi not rejected by the membership
-## contrasts (bisection on [1/Q, 1)); -Inf if rejected at pi = 1/Q
-.nid.max.pi <- function(f, Q, rho, cval.rho, cval.pi, cols = base::seq_len(f$R)) {
-  if (!.nid.decide.rho(f, Q, rho, cval.rho, cols = cols, select = FALSE)$reject) return(1)
-  lo <- 1 / Q
-  if (.nid.decide(f, Q, lo, rho, cval.pi, cols, select = FALSE)$reject) return(-Inf)
-  hi <- 1
-  for (it in 1:30) {
-    mid <- (lo + hi) / 2
-    if (.nid.decide(f, Q, mid, rho, cval.pi, cols, select = FALSE)$reject) hi <- mid else lo <- mid
-  }
-  lo
+## rho.max and pi.max are the supremum of the values not rejected. The set of values not rejected need not
+## be an interval: the standard error of a contrast g(x) = a - x b changes with x (its square is the
+## quadratic v0 - 2 x v1 + x^2 v2), so a contrast rejected at some x can pass again at a larger one (for
+## instance the size of a column whose sum has a t below the critical value). Up to 1.0.6 both were found
+## by bisection, which returns the end of the first interval found. Now, for each column set L, the points
+## where a contrast equals its critical value are computed (roots of a quadratic; the off-diagonal entries
+## under H(rho), and the sizes at the fixed rho under pi < 1, do not move), the decision for L is constant
+## between consecutive points, and it is evaluated from the top down at the midpoints and at the points.
+
+## real roots in (lo, hi) of (a - x b)^2 = cval^2 (v0 - 2 x v1 + x^2 v2), for vectors a, v0, v1 (b, v2 recycled)
+.nid.contrast.roots <- function(a, b, v0, v1, v2, cval, lo, hi) {
+  A2 <- b^2 - cval^2 * v2; B1 <- -2 * (a * b - cval^2 * v1); C0 <- a^2 - cval^2 * v0
+  n <- base::max(base::length(a), base::length(b), base::length(v2))
+  A2 <- base::rep_len(A2, n); B1 <- base::rep_len(B1, n); C0 <- base::rep_len(C0, n)
+  lin <- base::abs(A2) <= 1e-14 * base::pmax(base::abs(B1), base::abs(C0), 1e-300)
+  D <- B1^2 - 4 * A2 * C0
+  qd <- !lin & D >= 0
+  sq <- base::sqrt(base::pmax(D[qd], 0))
+  r <- base::c(-C0[lin & B1 != 0] / B1[lin & B1 != 0],
+               (-B1[qd] - sq) / (2 * A2[qd]), (-B1[qd] + sq) / (2 * A2[qd]))
+  r[base::is.finite(r) & r > lo & r < hi]
 }
 
-## largest rho not rejected by H(rho) (bisection on [0, 1]); -Inf if rejected at rho = 0
-.nid.max.rho <- function(f, Q, cval, cols = base::seq_len(f$R)) {
-  tE <- .nid.entry.t(f)
-  if (.nid.decide.rho(f, Q, 0, cval, tE, cols, select = FALSE)$reject) return(-Inf)
-  lo <- 0; hi <- 1
-  if (!.nid.decide.rho(f, Q, hi, cval, tE, cols, select = FALSE)$reject) return(1)
-  for (it in 1:30) {
-    mid <- (lo + hi) / 2
-    if (.nid.decide.rho(f, Q, mid, cval, tE, cols, select = FALSE)$reject) hi <- mid else lo <- mid
+## supremum over [lo, hi] of the points where ok() is TRUE, ok() being constant between the break points;
+## -Inf if there is none. A passing interval counts up to its right end (the set not rejected is closed).
+.nid.sup.accept <- function(ok, brk, lo, hi) {
+  brk <- base::sort(base::unique(base::c(lo, brk, hi)))
+  for (k in base::rev(base::seq_along(brk))) {
+    if (ok(brk[k])) return(brk[k])
+    if (k > 1 && ok((brk[k - 1] + brk[k]) / 2)) return(brk[k])
   }
-  lo
+  -Inf
+}
+
+## pi.max (reported): 1 when H(rho) is not rejected; otherwise the largest pi in [1/Q, 1) not rejected by the
+## membership contrasts; -Inf if none is
+.nid.max.pi <- function(f, Q, rho, cval.rho, cval.pi, cols = base::seq_len(f$R)) {
+  if (!.nid.decide.rho(f, Q, rho, cval.rho, cols = cols, select = FALSE)$reject) return(1)
+  Ls <- .nid.comb.L(f$R, Q, cols); stR <- .nid.size.t(f, base::seq_len(f$R), rho)
+  top <- 1 - 2^-30                       # below 1: pi.max = 1 is kept for "H(rho) not rejected"
+  best <- -Inf
+  for (k in base::seq_len(base::nrow(Ls))) {
+    L <- Ls[k, ]; st <- stR[, L, drop = FALSE]
+    sL <- f$s[L]; U <- base::sweep(f$Xi[, L, drop = FALSE], 2, sL, "/"); WL <- f$W[L, , drop = FALSE]
+    c0 <- base::as.vector(base::crossprod(1 / sL, WL)); E2 <- f$E^2
+    brk <- base::unlist(base::lapply(base::seq_len(Q), function(q) {
+      c1 <- WL[q, ] / sL[q]
+      .nid.contrast.roots(U[, q], base::rowSums(U), base::as.vector(E2 %*% (c1^2)) * f$hc,
+                          base::as.vector(E2 %*% (c1 * c0)) * f$hc, base::as.vector(E2 %*% (c0^2)) * f$hc,
+                          cval.pi, 1 / Q, top)
+    }))
+    ok <- function(p) {
+      pt <- .nid.purity.t(f, L, p)
+      !base::is.null(.nid.matching(base::lapply(base::seq_len(Q), function(q)
+        base::which(pt[, q] >= -cval.pi & st[, q] >= -cval.pi))))
+    }
+    best <- base::max(best, .nid.sup.accept(ok, brk[brk > best], base::max(best, 1 / Q), top))
+  }
+  best
+}
+
+## largest rho in [0, 1] not rejected by H(rho); -Inf if none is
+.nid.max.rho <- function(f, Q, cval, cols = base::seq_len(f$R)) {
+  tE <- .nid.entry.t(f); P <- base::nrow(f$Xi)
+  Ls <- .nid.comb.L(f$R, Q, cols)
+  best <- -Inf
+  for (k in base::seq_len(base::nrow(Ls))) {
+    L <- Ls[k, ]
+    off <- base::sapply(base::seq_len(Q), function(q)
+      if (Q > 1) base::apply(tE[, L[-q], drop = FALSE], 1, base::max) else base::rep(-Inf, P))
+    off <- base::matrix(off, P, Q)
+    if (base::any(base::colSums(off <= cval) == 0)) next        # no row passes the off-diagonal tests
+    brk <- base::unlist(base::lapply(L, function(l) {
+      w0 <- f$e1 * f$W[l, ]; Psi <- base::sweep(f$E, 2, f$W[l, ], "*")
+      .nid.contrast.roots(f$Xi[, l], f$s[l], base::rowSums(Psi^2) * f$hc, base::as.vector(Psi %*% w0) * f$hc,
+                          base::sum(w0^2) * f$hc, cval, 0, 1)
+    }))
+    ok <- function(r) {
+      st <- .nid.size.t(f, L, r)
+      !base::is.null(.nid.matching(base::lapply(base::seq_len(Q), function(q)
+        base::which(off[, q] <= cval & st[, q] >= -cval))))
+    }
+    best <- base::max(best, .nid.sup.accept(ok, brk[brk > best], base::max(best, 0), 1))
+    if (best >= 1) break
+  }
+  best
 }
 
 ## point estimate of the attainable membership probability (negative OLS entries counted as 0)
