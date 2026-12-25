@@ -3870,7 +3870,7 @@ plot.nmfkc <- function(x,...){
 #' and how many bases have an anchor.  The shares are plain shares; the
 #' anchors are counted by the tolerances of the identification verdict: a row
 #' of \eqn{X} with share at least 0.999, a column of \eqn{\Theta} whose other
-#' entries are at most \code{1e-3} or at most 1\% of the basis's entry.  Then
+#' entries are at most \code{1e-3} or at most 1% of the basis's entry.  Then
 #' one line of \emph{Identification}, the verdict of
 #' \code{\link{nmfkc.inference}} and the other inference functions: anchors in
 #' \eqn{X} for every basis with the rows of \eqn{\Theta} pinned one at a time

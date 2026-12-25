@@ -163,7 +163,7 @@ held fixed} (no \eqn{X} update; no centroid sort), using the same
 \code{C1.L1}, \code{C2.L1} as the original fit.
 \item Discard replicates that violate stationarity
 (\eqn{\rho(X C_1^{(b)}) \ge 1}) or have an amplification ratio
-exceeding the geometric-series bound by more than 1\\%.
+exceeding the geometric-series bound by more than 1\%.
 }
 Because \eqn{C_1, C_2 \ge 0} are non-negative by construction, exact
 zeros are essentially never observed in the bootstrap distribution.

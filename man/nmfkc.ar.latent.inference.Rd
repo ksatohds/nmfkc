@@ -42,7 +42,7 @@ reach for that basis to count as anchored.  Default \code{0.999}.}
 \code{pin.tol} times the coefficient of the same covariate for the basis
 being pinned counts as zero when the rows of \eqn{\Theta} are pinned; so
 does one at most \code{kkt.tol}.  Default \code{0.01}: a mixing of the
-bases of up to 1\\% per pair is treated as pinned.  The precision
+bases of up to 1\% per pair is treated as pinned.  The precision
 actually reached is reported -- \code{print()} states it, and
 \code{identification$pin.margin}, \code{$pure.margin} and
 \code{$X.pin.margin} hold the largest leaks that were needed.}
@@ -182,7 +182,7 @@ every equivalent fit \eqn{(XT, T^{-1}\Theta)} mixes one basis into
 another by at most about that much, so the entries of \eqn{G_d} are
 determined to about that relative precision.  \code{print()} states it
 (e.g. "the zeros it rests on hold to 0.0024, so an equivalent fit mixes
-the bases by at most about 0.24\\%").  A failure is a warning naming the
+the bases by at most about 0.24\%").  A failure is a warning naming the
 part that fails.  Two things lie outside the check: whether the
 estimated zeros are zeros in the population (a question for their
 intervals), and other fits that are only nearly as good (different

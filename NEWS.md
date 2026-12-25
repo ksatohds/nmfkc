@@ -1,168 +1,129 @@
 # nmfkc (development version)
 
-## `nmfkc.ident()`: `rho.max` and `pi.max` are the largest values not rejected
-
-`rho.max` (and `pi.max`) were found by bisection, which assumes that the
-values not rejected form an interval. They need not: the standard error of a
-size (or membership) contrast changes with `rho` (`pi`), so a contrast
-rejected at one value can pass again at a larger one, for instance for a
-column whose sum is positive but weakly determined. The bisection then
-returned the end of a lower interval (0.43 where values up to 0.92 were not
-rejected, in a constructed example), which is too small for an upper
-confidence bound. Both are now computed from the points where a contrast
-equals its critical value (roots of a quadratic), as the largest value not
-rejected, and are `-Inf` only if every value is rejected. When the values not
-rejected form an interval the result is the same up to the precision of the
-former bisection (about 1e-9). The decision of the test, the reported
-candidate and every other field are unchanged.
-
-## `nmfkc.inference(method = "refit.basis")`: replicates keep the held zeros in place
-
-The bases of each bootstrap replicate are matched to the original ones by the
-permutation that brings its `X` closest. With zeros held in the fit (`X.anchor`,
-`C.anchor`, zeros of `X.init` or `C.init`) the match now considers only the
-permutations that map the zeros of the replicate onto those of the original
-fit. Before, when a basis was not identified by the held zeros (the level
-basis under a baseline anchor), it moved between replicates and could be
-matched to the wrong basis: the held zeros of one basis then entered the draws
-of the other and the held zeros themselves got a positive bootstrap SE (3 of
-2000 replicates for the chick weight data with a baseline anchor; the
-bootstrap SE of the treatment effects changes from 124.1, 124.4, 89.1 to 124.0,
-123.5, 88.4). Fits without held zeros, and replicates that were matched
-correctly, are unchanged.
-
-## `nmfkc.ident()`: rejections caused only by the screening are flagged as inconclusive
-
-The anchor test drops the columns whose sum is not significantly positive
-(`screen = TRUE`). When the test rejects but would not reject with all
-columns kept, the rejection rests only on columns that cannot be confirmed to
-be positive: the data neither confirm nor contradict the anchors. Such
-outcomes are now flagged by `test$inconclusive = TRUE` and `print()` says so;
-before, they were printed like any rejection, with `rho.max = -Inf`, and could
-be read as evidence against the anchors. In the simulation of the AJMMS sequel
-with a weak covariate effect (60 subjects), up to 71% of the replicates were
-rejected under true anchors and nearly all of these were inconclusive. Every
-other field of the result and the printed output are unchanged.
-
-## `nmfkc.ident()`: the reported candidate is the one with the smallest off-diagonal statistics
-
-When several candidates of the anchor test survive, `test$candidate` is now
-the one whose largest off-diagonal t statistic is smallest, ties broken by the
-next largest (at `pi < 1`: whose smallest membership t is largest), over all
-column sets. Up to 1.0.6 it was the first surviving candidate, with the rows
-of smallest index. For smooth patterns the row next to an anchor row is nearly
-an anchor row: its small loading on the other basis goes undetected, the first
-rule reported it ahead of the anchor row, and the false zero then imposed by
-`X.anchor` made the intervals of the anchored fit undercover (in a simulation
-with eight rows, the true candidate was reported in 2--80% of the replicates
-by the first rule). The decision, `rho.max`, `pi.max` and `pi.point` are
-unchanged; the reported candidate changes only when more than one survives.
+No function and no formal argument was added or removed since 1.0.6, and
+`nmfkc()` gives the same fits as before. Results change for `nmfkc.inference()`
+when the fit holds entries at zero, and for the anchor test of `nmfkc.ident()`
+in the cases named below.
 
 ## `nmfkc()`: anchor columns of `C` (`C.anchor`)
 
 New option `C.anchor`, the counterpart of `X.anchor` on the other factor: one
 column of `C` (a covariate, given by index or by the name of a row of `A`) per
-basis, which carries that basis alone; the zeros `C[r, l_q] = 0` (`r != q`)
+basis, which carries that basis alone. The zeros `C[r, l_q] = 0` (`r != q`)
 are held for the whole fit, basis `q` is the one anchored at the `q`-th column
 given, and the bases are not reordered. Alone it identifies the factorization
-as `X.anchor` does; with `X.anchor` (rows given, paired in the same order) it
-imposes anchors on both sides, the zeros of the null hypothesis of the anchor
-test of `nmfkc.ident()`, whose surviving candidate is passed as
+as `X.anchor` does. With `X.anchor` (rows given, paired in the same order) it
+imposes anchors on both sides, as in the null hypothesis of the anchor test of
+`nmfkc.ident()`: a surviving candidate is fitted with
 `X.anchor = test$candidate$rows, C.anchor = test$candidate$columns`.
+
 Without `X.anchor` or `X.init`, `X` starts from the anchor columns of the OLS
 coefficient. Zeros of `C.init` are kept as well, so patterns that are not one
-anchor column per basis (a baseline anchor) still go through `C.init`. The
-columns are returned as `C.anchor`, the held zeros as `C.zero`, and
-`nmfkc.inference(method = "refit.basis")` passes `C.anchor` to its re-fits.
-Fits without `C.anchor` are unchanged.
+anchor column per basis (a baseline anchor) are given through `C.init`. The
+columns are returned as `C.anchor`.
 
-## `nmfkc.inference(method = "refit.basis")`: zeros held in the fit are held in the re-fits, and the SE column is the analytic one with `X` estimated
+## `nmfkc.inference()`: zeros held in the fit are held by the inference
 
-A fit can hold entries at zero: the anchor rows of `X.anchor`, and zeros put
-in a user `X.init` matrix or in `C.init`, which the multiplicative updates
-keep. With anchors on both sides this is the estimator that imposes the zeros
-of the anchor test's null hypothesis; with a zero of `X` and zeros of `C` it
-fits a baseline anchor. Two things did not match that estimator under
-`method = "refit.basis"`:
+A fit can hold entries at zero: by `X.anchor` or `C.anchor`, or by zeros put in
+a user `X.init` matrix or in `C.init`, which the multiplicative updates keep.
+The inference treated these entries as estimated. `nmfkc()` now records the
+zeros of `X.init` and of `C` as `X.zero` and `C.zero` (logical, in the final
+basis order, added only when there are any), and the inference holds them.
+**Results change only for fits with held zeros**:
 
-- the re-fits did not hold the zeros (a warning asked for `refit.args`), so
-  the bootstrap described a fit without them;
-- the `SE` column was the sandwich SE conditional on `X`, while `BSE` came
-  from re-fits that re-estimate `X`, and a zero of `C` held in the fit got a
-  positive SE.
+- **Zeros of `C`, every method.** A held zero gets SE 0, draws 0 and no test,
+  and the information is inverted on the other entries only. Before,
+  `"onestep"` gave it a positive SE and a p-value of 0.5, every replicate of
+  `"refit"` estimated it anew, and the SE of other entries could be too large
+  (0.154 instead of 0.129 in one example).
+- **`"refit.basis"`, the re-fits.** They hold the zeros and the anchor rows of
+  the fit, and the bases of a replicate are matched only by permutations that
+  map its zeros onto those of the original fit. Before, the re-fits did not
+  hold them, and a warning asked for `refit.args`.
+- **`"refit.basis"`, the `SE` column.** It is now the analytic SE with `X`
+  estimated (the delta method for the minimum-distance fit of the OLS
+  coefficient, one score per sample column), so that `SE` and `BSE` describe
+  the same estimator; before, it was conditional on `X`. It is given for every
+  entry the zeros identify: all of them with anchor rows of `X`; with a
+  baseline anchor only the increment basis and the treatment effects (`NA` for
+  the others). New fields are `C.se.joint`, `X.se` and `vcov.joint`, or
+  `joint.note` with the reason when the SE could not be computed. It needs
+  `method = "EU"`, `X.restriction = "colSums"`, `A` of full row rank with fewer
+  rows than columns, and no missing values, penalty or `Y.weights`.
 
-`nmfkc()` now records the zeros of a user `X.init` (without `X.anchor`) and of
-`C.init` as `X.zero` and `C.zero` (logical, in the final basis order; added
-only when there are any, so every other fit keeps exactly its fields).
-`nmfkc.inference(method = "refit.basis")` holds these zeros and the anchor
-rows in every re-fit, and its `SE` column is the analytic SE with `X`
-estimated (the delta method for the minimum-distance fit of the OLS
-coefficient, one score per sample column), for every entry the zeros
-identify: all of them with anchors of `X`; with a baseline anchor only the
-increment basis and the treatment effects (`NA` for the others). A zero of
-`C` held fixed gets SE 0 and no test. New fields `C.se.joint`, `X.se` and
-`vcov.joint` (or `joint.note` when the SE could not be computed: it needs
-`method = "EU"`, `X.restriction = "colSums"`, `A` of full row rank with fewer
-rows than columns, and no missing values, penalty or `Y.weights`), and a line
-in `summary()`. On one data set the analytic SE agreed with the bootstrap of
-the re-fits (e.g. 0.135 and 0.133).
+Objects saved by an earlier version carry no `C.zero`; fit them again to hold
+the zeros of `C`.
 
-The conditional methods had the same defect for zeros of `C` (a zero of `X`
-does not matter when `X` is held): `"onestep"` inverted the information of
-every entry of `C`, so a held zero got a positive SE, positive one-step draws
-and a p-value of 0.5, and the SE of the other entries was too large (0.154
-for 0.129 in the example); the `"refit"` re-fits started from `C = 1`, so
-every replicate estimated the held zeros (all draws positive, an interval
-excluding the estimate 0). Every method now holds the zeros of `C.zero`: the
-information is inverted on the other entries only (`sigma2.used` counts only
-them), the re-fits start from `C` with those zeros, and a held zero gets SE
-0, draws 0 and no test. Fits without such zeros give the same results as
-before; so do objects saved before this version, which carry no `C.zero`.
-
-## `nmfkc.ident()`: the anchor test screens out columns whose sum is not significantly positive
+## `nmfkc.ident()`: the anchor test drops columns whose sum is not significantly positive
 
 An anchor column needs a positive column sum of `Xi = XC`. A column whose sum
-is near zero or negative has all its entries near zero, so its off-diagonal
-zeros are never rejected and its size condition `Xi >= rho * s` holds trivially
-when `s <= 0`: a candidate built on it survived whatever the data, and the
-test reported a non-rejection that said nothing about anchors (found in an
-application where a covariate had a negative column sum). New option
-`screen = TRUE` (default) drops from the candidates every column whose sum is
-not significantly positive (one-sided t at `alpha`, HC1); `H(rho)` is rejected
-when fewer than `rank` columns remain, and `pi.max`, `rho.max` and `pi.point`
-use the remaining columns (`pi.point` used to divide by such sums). The test
-gains `screen`, `colsum.t`, `crit.screen` and `screened`, and `print()` names
-the screened columns. When every column passes, the results are unchanged;
-`screen = FALSE` reproduces the previous test exactly. The identification
-region, the repair, the profile intervals and the algebraic check are
-unchanged.
+is near zero or negative passed the test whatever the data: its off-diagonal
+zeros are rarely rejected, and its size condition `Xi >= rho * s` holds
+trivially when `s <= 0`. A non-rejection based on such a column said nothing
+about anchors. New option `screen = TRUE` (default) drops from the candidates
+every column whose sum is not significantly positive (one-sided t at `alpha`,
+HC1). `H(rho)` is rejected when no candidate survives among the remaining
+columns, and `pi.max`, `rho.max` and `pi.point` use these columns too. When
+every column passes, the decision is that of 1.0.6; `screen = FALSE` always
+gives the decision of 1.0.6.
+
+A rejection that disappears when all columns are kept rests only on columns
+that cannot be confirmed to be positive: the data neither confirm nor
+contradict the anchors. It is flagged by `test$inconclusive = TRUE` and printed
+as inconclusive. With weak covariate effects this can be frequent (up to 70% of
+the replicates under true anchors in a simulation with 60 subjects).
+
+The test gains the fields `screen`, `colsum.t`, `crit.screen`, `screened` and
+`inconclusive`, and `print()` names the columns dropped.
+
+## `nmfkc.ident()`: the reported candidate is the one with the smallest off-diagonal statistics
+
+When several candidates of the anchor test survive, `test$candidate` is now
+the one whose largest off-diagonal t statistic is smallest, ties broken by the
+next largest (at `pi < 1`: whose smallest membership t is largest). Up to 1.0.6
+it was the first one, with the rows of smallest index. For smooth patterns that
+is often the row next to an anchor row, whose small loading on the other basis
+goes undetected, and the false zero then imposed by `X.anchor` biases the
+anchored fit. In a simulation with eight rows and a strong covariate effect,
+the true candidate was reported in 2--80% of the replicates by the earlier rule
+and in 50--97% by the new one. The decision does not depend on this choice.
+
+## `nmfkc.ident()`: `rho.max` and `pi.max` are the largest values not rejected
+
+Both were found by bisection, which assumes that the values not rejected form
+an interval. They need not, because the standard error of a size (or
+membership) contrast changes with `rho` (`pi`). The bisection could then stop
+at the end of a lower interval (0.43 where values up to 0.92 were not rejected,
+in a constructed example), too small for an upper confidence bound. The largest
+value is now computed from the points where a contrast equals its critical
+value, and is `-Inf` only if every value is rejected. When the values not
+rejected form an interval, the result is the same to about 1e-9.
 
 ## `nmfkc.ident()`: a fit with `method = "KL"` gets the algebraic check only
 
 The test, the identification region, the repair and the profile intervals are
-built on the least-squares estimate of `Xi = XC` (and Gaussian errors for the
-intervals). They used to be computed for a KL fit as well, and the repair
-re-fitted it by least squares, since `nmfkc()` was called without `method`.
-For a fit with `method = "KL"` given with `A`, `nmfkc.ident()` now gives the
-algebraic check only, with a message, and `print()` says why. That check looks
-at the fitted `X` and `C` alone, and a remixing leaves `XC` unchanged, so it
-holds for any loss. Results for least-squares fits are unchanged. The help
-also says that `Y.weights` and penalties of a fit are ignored by the test,
-the region and the repair.
+built on the least-squares estimate of `Xi = XC`. They used to be computed for
+a KL fit as well, and the repair re-fitted it by least squares. For a KL fit
+given with `A`, `nmfkc.ident()` now gives the algebraic check only, with a
+message, and `print()` says why. That check looks at the fitted `X` and `C`
+alone and holds for any loss. The help also says that the test, the region and
+the repair ignore `Y.weights` and penalties of a fit.
 
 ## `nmfkc()`: help no longer says the multiplicative updates are monotone
 
-No code changed; results are bit-identical. The C-step uses the fit from the
-start of the iteration (before X is updated and normalized), not the fit with
-the new X, so the objective can rise. In simulations this happened, under
-`X.restriction = "colSums"` or `"colSqSums"` without a penalty, only in the
-first two iterations, which `objfunc.iter` does not record; under `"totalSum"`,
-`"none"` or a penalty it happened later as well. The help of
-`objfunc.increases` and of `X.L2.smooth` said the updates were monotone; both
-are corrected. The textbook form (C multiplied back by the column scale after
-the normalization, the C-step with the new fit) is monotone and reached the
-same best objective in a multi-start comparison, but it changes every fit
-slightly, so it was not adopted.
+No code changed. The C-step uses the fit from the start of the iteration, not
+the fit with the new `X`, so the objective can rise. In simulations with
+`X.restriction = "colSums"` or `"colSqSums"` and no penalty this happened only
+in the first two iterations, which `objfunc.iter` does not record; with
+`"totalSum"`, `"none"` or a penalty it happened later as well. The fixed points
+are those of the standard updates. The help of `objfunc.increases` and of
+`X.L2.smooth` is corrected.
+
+## Help pages: text after a percent sign is no longer cut off
+
+In the help of `summary.nmfkc()`, `nmfkc.ident()`, `nmf.ffb.inference()` and
+`nmfkc.ar.latent.inference()`, the rest of a line after "1%" (or "0.24%") was
+missing, because the percent sign was escaped twice.
 
 # nmfkc 1.0.6 (2026-11-30)
 

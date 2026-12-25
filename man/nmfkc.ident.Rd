@@ -65,7 +65,7 @@ restored on exit.}
 at most \code{zero.tol} times its column (row) maximum counts as 0.
 Default \code{1e-3}. The threshold is relative; the sufficient
 condition does not use it but keeps the rule of \code{summary.nmfkc()}
-(an entry at most 1e-3 in absolute terms, or at most 1\\% of the
+(an entry at most 1e-3 in absolute terms, or at most 1\% of the
 entry it is compared with, counts as 0).}
 \item{\code{move.tol}}{Algebraic check: a remixing counts as moving
 the fit when it changes an entry of \eqn{X} or an entry of \eqn{C}
