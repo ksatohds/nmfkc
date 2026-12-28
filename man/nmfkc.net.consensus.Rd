@@ -33,7 +33,9 @@ nodes).}
 \code{cores} (\code{getOption("mc.cores", 1L)}; results are identical for
 any \code{cores}).  Any other arguments are passed to
 \code{\link{nmfkc.net}} (e.g.\ \code{maxit}, \code{epsilon},
-\code{diag.exclude}, \code{Y.weights}, \code{X.init}, \code{nstart}).}
+\code{diag.exclude}, \code{Y.weights}, \code{X.init}, \code{nstart}).
+With node covariates \code{A} the clustering is the \code{Z.cluster} of the
+fit.}
 }
 \value{
 An object of class \code{"nmfkc.consensus"} with the components of

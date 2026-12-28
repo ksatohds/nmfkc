@@ -82,7 +82,8 @@ Used by \code{\link{nmf.rrr.signed.ecv}} to hold out test
 elements via a binary mask \eqn{W \in \{0,1\}}; real-valued
 weights for importance weighting are also supported.  Default:
 if \code{Y1} has \code{NA}, a binary mask is auto-generated
-(0 for \code{NA}, 1 elsewhere).}
+(0 for \code{NA}, 1 elsewhere).  When weights are given, an
+\code{NA} in \code{Y1} has weight 0 as well.}
 \item{\code{Cp.init}, \code{Cn.init}}{Explicit \eqn{Q \times R}
 non-negative matrices for initialization.  Overrides warm.start.}
 \item{\code{C.init}}{Explicit signed \eqn{Q \times R} matrix,
@@ -158,6 +159,13 @@ the \eqn{C_{+} - C_{-}} parameterization.  Use \code{nmfae.signed} when the
 data exhibit negative cross-property correlations that tri-NMF-AE cannot
 express (e.g., high refractive index <-> low Abbe number trade-off).
 }
+\section{Missing values}{
+
+Code a missing entry of \code{Y1} as \code{NA} (not as 0, which is an
+observed zero), or give it weight 0 in \code{Y1.weights}; see
+\code{\link{nmfkc}}.  \code{Y2} must not contain \code{NA}.
+}
+
 \section{Lifecycle}{
 
 This function is \strong{experimental}; interface may change.

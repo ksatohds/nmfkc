@@ -21,7 +21,7 @@ nmf.rrr(
 }
 \arguments{
 \item{Y1}{Output matrix \eqn{Y_1} (P1 x N). Non-negative. May contain \code{NA}s
-(handled via \code{Y1.weights}).}
+(treated as missing: weight 0, also when \code{Y1.weights} is given).}
 
 \item{Y2}{Input matrix \eqn{Y_2} (P2 x N). Non-negative. Default is \code{Y1} (autoencoder).}
 
@@ -131,6 +131,14 @@ Initialization uses a three-step NMF procedure via \code{\link{nmfkc}}:
 (2) \code{nmfkc(Y1, A=Y2, rank=Q)} with fixed \eqn{X_1} to obtain \eqn{C = \Theta X_2},
 (3) \code{nmfkc(Y2, rank=R)} to factor \eqn{C} into \eqn{\Theta} and \eqn{X_2}.
 }
+\section{Missing values}{
+
+Code a missing entry of \code{Y1} as \code{NA} (not as 0, which is an
+observed zero), or give it weight 0 in \code{Y1.weights}; see
+\code{\link{nmfkc}}.  \code{Y2} must not contain \code{NA}, so \code{Y2}
+has to be given when \code{Y1} has missing entries.
+}
+
 \section{Lifecycle}{
 
 This function is \strong{experimental}. The interface may change in future versions.

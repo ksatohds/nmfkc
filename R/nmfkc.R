@@ -1884,7 +1884,7 @@ nmfkc.kernel.beta.cv <- function(Y,rank=2,U,V=NULL,beta=NULL,plot=TRUE,...){
 #' @keywords internal
 #' @noRd
 .nmf.cluster.criteria.coef <- function(object, Y, Y2 = NULL) {
-  if (base::inherits(object, "nmfkc.net")) return(base::t(object$X))
+  if (base::inherits(object, "nmfkc.net")) return(base::t(.nmfkc.net.nodes(object)))
   if (base::inherits(object, "nmfae"))     return(.nmfae.B1(object))
   if (base::inherits(object, "nmf.ffb")) {
     if (base::is.null(Y2))
@@ -2058,7 +2058,7 @@ print.nmf.cluster.criteria <- function(x, ...) {
 #' @keywords internal
 #' @noRd
 .nmf.hard.labels <- function(object) {
-  B <- if (base::inherits(object, "nmfkc.net")) base::t(object$X)
+  B <- if (base::inherits(object, "nmfkc.net")) base::t(.nmfkc.net.nodes(object))
        else if (base::inherits(object, "nmfae")) .nmfae.B1(object)
        else if (base::inherits(object, "nmfre")) object$B.blup
        else if (base::inherits(object, "nmfkc")) object$B
@@ -2811,6 +2811,7 @@ print.nmf.rank <- function(x, ...) {
 #' (preferred for formula mode) or the hidden \code{Q} argument (for backward compatibility).
 #'
 #' @param Y Observation matrix (P x N), OR a formula object for Formula Mode.
+#'   Missing entries are coded as \code{NA} (see Missing values).
 #'   In Formula Mode, use \code{Y1 + Y2 ~ A1 + A2} with \code{data}, or
 #'   \code{Y_matrix ~ A_matrix} for direct matrix evaluation.
 #'   Supports dot notation (\code{. ~ A1 + A2}) when \code{data} is supplied.
@@ -2859,7 +2860,8 @@ print.nmf.rank <- function(x, ...) {
 #'       real-valued weights for observation-level importance weighting are
 #'       also supported.  Default \code{NULL}: if \code{Y} contains \code{NA}
 #'       a binary mask is auto-constructed (0 for \code{NA}, 1 elsewhere);
-#'       otherwise no weighting.
+#'       otherwise no weighting.  When weights are given, an \code{NA} in
+#'       \code{Y} has weight 0 as well.
 #'     \item \code{X.L2.ortho}: Nonnegative penalty parameter for the orthogonality of \eqn{X} (default: 0).
 #'       It minimizes the off-diagonal elements of the Gram matrix \eqn{X^\top X}, reducing the correlation
 #'       between basis vectors (conceptually minimizing \eqn{\| X^\top X - \mathrm{diag}(X^\top X) \|_F^2}).
@@ -2980,6 +2982,23 @@ print.nmf.rank <- function(x, ...) {
 #'       \code{save.time = TRUE} maps to \code{"fast"} and
 #'       \code{save.memory = TRUE} maps to \code{"minimal"}.
 #'   }
+#' @section Missing values:
+#' Code a missing entry of \code{Y} as \code{NA}; nothing else is needed.  It
+#' is left out of the objective (weight 0) and gets a fitted value in
+#' \code{XB}; \code{n.missing} counts such entries.  Do not code it as 0: a 0
+#' in \code{Y} is an observed zero.
+#'
+#' A 0 in \code{Y.weights} does the same, and the value of \code{Y} there is
+#' not used.  When \code{Y.weights} is given and \code{Y} has \code{NA}, an
+#' entry is used only if it is not \code{NA} and its weight is positive.
+#'
+#' The covariates \code{A} must not contain \code{NA}.  \code{\link{nmfkc.cv}},
+#' \code{\link{nmfkc.ecv}} and \code{\link{nmfkc.rank}} leave the missing
+#' entries out as well.  In \code{\link{nmfkc.inference}} the standard errors
+#' of the default \code{method = "onestep"} are \code{NA} for such a fit; use
+#' \code{method = "refit"}.  \code{\link{nmfkc.ar}}, \code{\link{nmfre}},
+#' \code{\link{nmf.ffb}} and the anchor test of \code{\link{nmfkc.ident}}
+#' need a \code{Y} without \code{NA}.
 #' @return A list with components:
 #' \item{call}{The matched call, as captured by `match.call()`.}
 #' \item{dims}{A character string summarizing the matrix dimensions of the model.}
@@ -3139,6 +3158,13 @@ print.nmf.rank <- function(x, ...) {
 #' res_a <- nmfkc(Y, rank = 2, X.anchor = "spa", epsilon = 1e-6)
 #' res_a$X.anchor
 #'
+#' # Example 4. Missing values: code them as NA; XB holds their fitted values.
+#' Y_na <- Y
+#' Y_na["P1", "N3"] <- NA
+#' res_na <- nmfkc(Y_na, rank = 2, epsilon = 1e-6)
+#' res_na$n.missing
+#' res_na$XB["P1", "N3"]   # Y["P1", "N3"] is 1
+#'
 #' # For symmetric NMF (Y approximated by X X^T or X C X^T),
 #' # use \code{\link{nmfkc.net}()} instead.
 #'
@@ -3296,6 +3322,8 @@ nmfkc <- function(Y, A=NULL, rank=NULL, data, epsilon=1e-4, maxit=5000, verbose=
     if (!is.matrix(Y.weights)) Y.weights <- as.matrix(Y.weights)
     if (!all(dim(Y.weights) == dim(Y))) stop("Dimension mismatch between Y and Y.weights.")
     Y.weights[is.na(Y.weights)] <- 0
+    ## an NA is not an observation, whatever weight it was given
+    Y.weights[is.na(Y)] <- 0
     Y[is.na(Y)] <- 0
     Y[Y.weights == 0] <- 0
   }
@@ -4274,8 +4302,9 @@ predict.nmfkc <- function(object, newA = NULL, newdata = NULL,
 #'     \item{\code{Y.weights}}{Non-negative weight matrix or vector
 #'       (\code{lm()}-style: loss \eqn{\sum W \, r^2}).  Binary
 #'       \code{{0,1}} masks (\code{TRUE} / \code{FALSE} also accepted)
-#'       are the typical ECV usage -- 0/\code{FALSE} excludes an element.
-#'       See \code{\link{nmfkc}} for full details.}
+#'       are the typical ECV usage -- 0/\code{FALSE} excludes an element,
+#'       as does \code{NA} in \code{Y}.  The held-out loss is weighted in the
+#'       same way.  See \code{\link{nmfkc}} for full details.}
 #'     \item{\code{div}}{Number of folds (\eqn{k}); default: \code{5}.}
 #'     \item{\code{seed}}{Integer seed for reproducible partitioning; default: \code{123}.}
 #'     \item{\code{shuffle}}{Logical. If \code{TRUE} (default), randomly shuffles samples (standard CV);
@@ -4287,7 +4316,7 @@ predict.nmfkc <- function(object, newA = NULL, newdata = NULL,
 #'
 #' @return A list with components:
 #'   \describe{
-#'     \item{\code{objfunc}}{Mean loss per valid entry over all folds (MSE for \code{method="EU"}).}
+#'     \item{\code{objfunc}}{Mean loss per valid entry (not \code{NA}, positive weight) over all folds (MSE for \code{method="EU"}).}
 #'     \item{\code{sigma}}{Residual standard error (RMSE). Available only if \code{method="EU"}; on the same scale as \code{Y}.}
 #'     \item{\code{objfunc.block}}{Loss for each fold.}
 #'     \item{\code{block}}{Vector of fold indices (1, …, \code{div}) assigned to each column of \eqn{Y}.}
@@ -4373,8 +4402,11 @@ nmfkc.cv <- function(Y, A=NULL, rank=2, data, ...){
   } else {
     if (!is.matrix(Y.weights)) Y.weights <- as.matrix(Y.weights)
     Y.weights[is.na(Y.weights)] <- 0
+    ## an NA is not an observation, whatever weight it was given
+    Y.weights[is.na(Y)] <- 0
     Y[is.na(Y)] <- 0
-    Y <- Y * Y.weights
+    ## as in nmfkc(); the weights themselves enter through the loss only
+    Y[Y.weights == 0] <- 0
   }
 
   # --- Helper: Weighted Optimization of B given fixed X and Y_test ---
@@ -4551,8 +4583,7 @@ nmfkc.cv <- function(Y, A=NULL, rank=2, data, ...){
 
     # Evaluate Error (Weighted)
     if(method=="EU"){
-      resid <- W_test * (Y_test - XB_test)
-      objfunc.block[j] <- sum(resid^2)
+      objfunc.block[j] <- sum(W_test * (Y_test - XB_test)^2)
     }else{
       term1 <- - (W_test * Y_test) * log(XB_test + .eps)
       term2 <- W_test * XB_test
@@ -5761,6 +5792,9 @@ nmfkc.residual.plot <- function(Y, result,
 nmfkc.inference <- function(object, Y, A = NULL,
                             wild.bootstrap = TRUE, ...) {
   if (!inherits(object, "nmfkc")) stop("object must be of class 'nmfkc'")
+  if (inherits(object, "nmfkc.net.cov"))
+    stop("nmfkc.inference() is not available for a fit of nmfkc.net() with ",
+         "covariates (A).", call. = FALSE)
 
   extra_args <- base::list(...)
   wild.B      <- if (!is.null(extra_args$wild.B))      extra_args$wild.B      else 500

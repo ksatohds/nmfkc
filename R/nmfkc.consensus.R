@@ -229,6 +229,8 @@ nmfkc.consensus <- function(Y, A = NULL, rank = 2:4, nrun = 30,
 #'   any \code{cores}).  Any other arguments are passed to
 #'   \code{\link{nmfkc.net}} (e.g.\ \code{maxit}, \code{epsilon},
 #'   \code{diag.exclude}, \code{Y.weights}, \code{X.init}, \code{nstart}).
+#'   With node covariates \code{A} the clustering is the \code{Z.cluster} of the
+#'   fit.
 #' @return An object of class \code{"nmfkc.consensus"} with the components of
 #'   \code{\link{nmfkc.consensus}} and \code{type}; its
 #'   \code{\link{print.nmfkc.consensus}} and \code{\link{plot.nmfkc.consensus}}
@@ -291,8 +293,10 @@ nmfkc.net.consensus <- function(Y, rank = 2:4, type = c("tri", "bi", "signed"),
       fit <- base::suppressMessages(base::do.call("nmfkc.net",
         c(base::list(Y = Y, rank = k, type = type, verbose = FALSE,
                      seed = seed + 1000L * ki + r), ea)))
-      cl <- fit$X.cluster                              # hard cluster per node
-      base::outer(cl, cl, "==") + 0                    # connectivity
+      cl <- if (base::is.null(ea$A)) fit$X.cluster else fit$Z.cluster
+      conn <- base::outer(cl, cl, "==") + 0            # hard cluster per node
+      conn[base::is.na(conn)] <- 0                     # a node without covariates
+      conn
     }
     conn <- .nmfkc.parlapply(base::seq_len(nrun), run_one,
                              cores = if (nrun > 1L) cores else 1L)

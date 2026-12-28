@@ -8,7 +8,8 @@ nmfkc.signed.cv(Y, A, rank = 2, ...)
 }
 \arguments{
 \item{Y}{Real-valued \eqn{Q_{\mathrm{obs}} \times N} response matrix
-(signed entries allowed).}
+(signed entries allowed).  Entries that are \code{NA} are left out of
+the fits and of the held-out loss.}
 
 \item{A}{Real-valued \eqn{D \times N} covariate matrix (signed).}
 
@@ -16,7 +17,10 @@ nmfkc.signed.cv(Y, A, rank = 2, ...)
 
 \item{...}{Passed to \code{\link{nmfkc.signed}}; also accepts
 \code{nfolds} (default 5; \code{div} alias), \code{seed}
-(default 123), \code{shuffle} (default \code{TRUE}).}
+(default 123), \code{shuffle} (default \code{TRUE}).
+\code{Y.weights} (a matrix, one weight per column, or a scalar) is used
+in the fits and in the held-out loss \eqn{\sum W r^2}, which is divided
+by the number of entries with positive weight.}
 }
 \value{
 A list with \code{objfunc} (mean squared prediction error),

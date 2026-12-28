@@ -44,7 +44,7 @@
 #' (3) \code{nmfkc(Y2, rank=R)} to factor \eqn{C} into \eqn{\Theta} and \eqn{X_2}.
 #'
 #' @param Y1 Output matrix \eqn{Y_1} (P1 x N). Non-negative. May contain \code{NA}s
-#'   (handled via \code{Y1.weights}).
+#'   (treated as missing: weight 0, also when \code{Y1.weights} is given).
 #' @param Y2 Input matrix \eqn{Y_2} (P2 x N). Non-negative. Default is \code{Y1} (autoencoder).
 #' @param rank1 Integer. Rank of the response basis \eqn{X_1} (P1 x Q). Default is 2.
 #' @param rank2 Integer. Rank of the covariate basis \eqn{X_2} (R x P2).
@@ -95,6 +95,11 @@
 #'
 #'   Rank aliases accepted here for backward compatibility:
 #'   \code{Q} for \code{rank1}, \code{R} for \code{rank2}.
+#' @section Missing values:
+#' Code a missing entry of \code{Y1} as \code{NA} (not as 0, which is an
+#' observed zero), or give it weight 0 in \code{Y1.weights}; see
+#' \code{\link{nmfkc}}.  \code{Y2} must not contain \code{NA}, so \code{Y2}
+#' has to be given when \code{Y1} has missing entries.
 #' @return An object of class \code{"nmfae"}, a list with components:
 #' \item{X1}{Decoder basis matrix (P1 x Q), column sum 1.}
 #' \item{C}{Parameter matrix (Q x R).}
@@ -231,6 +236,8 @@ nmf.rrr <- function(Y1, Y2 = Y1, rank1 = 2, rank2 = NULL,
     if (!is.matrix(Y1.weights)) Y1.weights <- as.matrix(Y1.weights)
     if (!all(dim(Y1.weights) == dim(Y1))) stop("Dimension mismatch between Y1 and Y1.weights.")
     Y1.weights[is.na(Y1.weights)] <- 0
+    ## an NA is not an observation, whatever weight it was given
+    Y1.weights[is.na(Y1)] <- 0
     Y1[is.na(Y1)] <- 0
     Y1[Y1.weights == 0] <- 0
   }
@@ -1869,6 +1876,8 @@ nmf.rrr.cv <- function(Y1, Y2 = Y1, rank1 = 2, rank2 = NULL, ...) {
   } else {
     if (!is.matrix(Y1.weights)) Y1.weights <- as.matrix(Y1.weights)
     Y1.weights[is.na(Y1.weights)] <- 0
+    ## an NA is not an observation, whatever weight it was given
+    Y1.weights[is.na(Y1)] <- 0
     Y1[is.na(Y1)] <- 0
   }
 

@@ -11,6 +11,7 @@ nmfkc.net(
   epsilon = 1e-04,
   maxit = 5000,
   verbose = FALSE,
+  A = NULL,
   ...
 )
 }
@@ -30,6 +31,10 @@ updates minimize, so with a large \code{C.L1} or \code{X.L2.ortho} the
 iteration can stop while the optimized quantity is still moving.  The
 other fitters test the penalized value; this is kept as-is so existing
 fits reproduce.}
+
+\item{A}{Optional \eqn{K \times N} non-negative matrix of node covariates
+(columns = nodes, as in \code{\link{nmfkc}}), for \code{type = "tri"} only.
+\code{NULL} (default) fits the model without covariates.}
 
 \item{...}{Hidden options: \code{nstart} (default 1; see note below),
 \code{seed} (default 123), \code{X.restriction}, \code{X.init},
@@ -55,7 +60,8 @@ real-valued weights for edge-level importance weighting are also
 supported.  If \code{Y.weights} is \code{NULL} (default) and \code{Y}
 contains \code{NA}, a binary mask is auto-generated (0 at \code{NA}
 positions, 1 elsewhere), and the \code{NA} entries in \code{Y} are
-replaced by 0 so the multiplicative updates can proceed.
+replaced by 0 so the multiplicative updates can proceed.  When weights are
+given, an \code{NA} in \code{Y} has weight 0 as well.
 
 \strong{\code{X.init}} controls the initialization of the N x Q basis
 matrix \eqn{X}.  Accepted values:
@@ -83,9 +89,9 @@ preferable.
 \code{abs(rnorm(N * Q)) * 0.1}.  Kept for backward compatibility.
 \item A numeric N x Q matrix supplied by the user (used as-is).
 }
-The anchor options of \code{\link{nmfkc}} (\code{X.init = "spa"},
-\code{X.anchor}) are not available for the symmetric model; passing them
-is an error rather than being ignored.
+Without \code{A}, the anchor options of \code{\link{nmfkc}}
+(\code{X.init = "spa"}, \code{X.anchor}) are not available; passing them is
+an error rather than being ignored.
 When \code{nstart > 1}, each restart uses a distinct seed so that
 k-means / runif / NNDSVDar produce different candidate initial
 values across the multi-start loop.
@@ -101,6 +107,29 @@ development; raise for publication-grade runs.}
 \value{
 Object of class \code{c("nmfkc.net.<type>", "nmfkc.net", "nmfkc")}.
 For \code{type = "signed"} the return also carries \code{$Cp, $Cn}.
+
+With \code{A} the class starts with \code{"nmfkc.net.cov"}, \code{X},
+\code{X.prob} and \code{X.cluster} refer to the covariates, and the fit
+also carries
+\describe{
+\item{\code{Z}, \code{Z.prob}, \code{Z.cluster}}{Membership of the nodes,
+\eqn{Z = A^\top X} (\eqn{N \times Q}), its row shares, and the basis
+with the largest share (\code{NA} for a node whose covariates are all
+zero).}
+\item{\code{r.squared.overall}}{\eqn{1 - SSE/SST} over the observed
+entries, with \eqn{SST} about their mean -- the definition of
+\code{r.squared.cv} in \code{\link{nmfkc.net.ecv}}.  (\code{r.squared}
+is the squared correlation, as in every fit of the package.)}
+\item{\code{n.damped}}{Number of iterations that used the power 1/4.}
+\item{\code{C.polish.status}, \code{C.polish.unident}}{Outcome of the
+final solution for \eqn{C}: \code{"ok"}; \code{"off"} (not asked for);
+\code{"skipped"} (rank above 20); \code{"rank-deficient"} (\eqn{C} is
+not determined given \eqn{X}) or \code{"kept"} (no improvement), the
+\eqn{C} of the updates being kept in these cases.  The second counts
+the entries of \eqn{C} on which no observed entry depends; with
+\code{"ok"} they are 0.}
+\item{\code{X.anchor}}{The anchor covariates, only when used.}
+}
 }
 \description{
 Single entry point for symmetric NMF of network data with correct
@@ -119,6 +148,11 @@ of \eqn{X} while allowing negative off-diagonals of \eqn{C}
 (inter-cluster \emph{repulsion}).
 }
 
+With node covariates \code{A} the tri model becomes
+\eqn{Y \approx A^\top X C X^\top A}: the bases bundle the covariates, and the
+membership of a node follows from its covariates (see the section
+\dQuote{Node covariates}).
+
 \strong{Non-negative adjacency matrix assumption.} All three types
 assume \eqn{Y \ge 0} (a non-negative adjacency/affinity matrix).
 The qualifier \dQuote{signed} in \code{type = "signed"} refers to the
@@ -127,12 +161,81 @@ Ding, Li & Jordan (2010) sign-splitting updates require \eqn{Y \ge 0}
 to guarantee monotone descent; supplying a signed \eqn{Y} triggers an
 error.  For a signed data matrix, see \code{\link{nmfkc.signed}}.
 }
+\section{Node covariates}{
+
+With \code{A} the model is \eqn{Y \approx A^\top X C X^\top A}, where
+\eqn{X} (\eqn{K \times Q}, column sums 1) bundles the \eqn{K} covariates into
+\eqn{Q} bases and \eqn{C} (\eqn{Q \times Q}, symmetric, non-negative) links
+the bases.  The membership of the nodes is \eqn{Z = A^\top X}
+(\eqn{N \times Q}), so the links of a node outside the network are predicted
+from its covariates (\code{\link{predict.nmfkc.net.cov}}).  With
+\code{A = diag(N)} the model is the one without covariates.
+
+\strong{Updates.}  Each iteration updates \eqn{C}, then \eqn{X}.  When the
+full step of \eqn{X} would raise the objective, the ratio is raised to the
+power 1/4 for that iteration, which never does; the objective is therefore
+non-increasing.  Entries of \eqn{Y} that are not observed (\code{NA}, weight
+0, or the diagonal under \code{diag.exclude}) are replaced by their current
+fitted values at the start of each iteration.  After the last iteration
+\eqn{C} is solved exactly for the final \eqn{X} by non-negative least
+squares, unless \code{C.polish = FALSE}.  The default \code{epsilon} suits a
+first look; use \code{1e-8} for results to be reported.
+
+\strong{Options} (through \code{...}).  \code{nstart}, \code{seed},
+\code{C.init}, \code{diag.exclude} and \code{prefix} are as above;
+\code{Y.weights} must be 0 (not observed) or 1.  \code{X.restriction} is
+always \code{"colSums"}, and \code{C.L1} and \code{X.L2.ortho} are not
+available.
+\itemize{
+\item \code{X.init}: a method listed above, applied to the
+\eqn{K \times K} matrix \eqn{A Y A^\top}; \code{"spa"} (covariates
+chosen by the successive projection algorithm, see \code{\link{nmfkc}});
+\code{"kmeans_ind"} (the clusters of \code{"kmeans"}, started from the
+memberships instead of the centers); or a \eqn{K \times Q} matrix.
+Zeros of a matrix are kept by the updates, so a matrix with one positive
+entry per row fits a hard partition of the covariates.
+\item \code{X.anchor}: \code{"spa"}, or one covariate (index or name) per
+basis.  An anchor covariate belongs to its basis alone; basis \eqn{q} is
+the one of the \eqn{q}-th anchor, and the bases are not reordered.  The
+start is then fixed and \code{nstart} is not used.
+\item \code{C.polish} (default \code{TRUE}): the final exact solution for
+\eqn{C}.
+}
+\code{\link{nmfkc.net.ecv}}, \code{\link{nmfkc.net.rank}} and
+\code{\link{nmfkc.net.consensus}} accept \code{A} as well.
+\code{\link{nmfkc.net.inference}} and \code{\link{nmfkc.net.DOT}} do not yet.
+}
+
+\section{Missing values}{
+
+Code a missing entry of \code{Y} as \code{NA} (not as 0, which is an
+observed zero), or give it weight 0 in \code{Y.weights}; see
+\code{\link{nmfkc}}.  \code{NA} in one of \code{Y[i, j]} and
+\code{Y[j, i]} makes the pair missing.  When self-links are not observed,
+use \code{diag.exclude = TRUE}.  \code{A} must not contain \code{NA}.
+}
+
 \section{Lifecycle}{
 
 This function is \strong{experimental}. The interface may change in
 future versions; details are to be described in an upcoming paper.
 }
 
+\examples{
+## 20 nodes in 4 classes; classes 1-2 and 3-4 are linked more closely
+class <- rep(1:4, each = 5)
+A <- 1 * outer(1:4, class, "==")
+rownames(A) <- paste0("class", 1:4)
+set.seed(1)
+Y <- outer(class, class, function(a, b) ifelse((a > 2) == (b > 2), 3, 1))
+Y <- Y + matrix(runif(400), 20, 20); Y <- (Y + t(Y)) / 2
+nmfkc.net(Y, rank = 2)$X.cluster             # nodes, without covariates
+fit <- nmfkc.net(Y, rank = 2, A = A, diag.exclude = TRUE, epsilon = 1e-8)
+round(fit$X, 3)                              # which classes form a basis
+fit$C
+fit$Z.cluster                                # nodes
+}
 \seealso{
-\code{\link{nmfkc.net.ecv}}, \code{\link{nmfkc.net.DOT}}
+\code{\link{nmfkc.net.ecv}}, \code{\link{nmfkc.net.DOT}},
+\code{\link{predict.nmfkc.net.cov}}
 }

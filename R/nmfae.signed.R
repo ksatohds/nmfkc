@@ -103,7 +103,8 @@
 #'       elements via a binary mask \eqn{W \in \{0,1\}}; real-valued
 #'       weights for importance weighting are also supported.  Default:
 #'       if \code{Y1} has \code{NA}, a binary mask is auto-generated
-#'       (0 for \code{NA}, 1 elsewhere).}
+#'       (0 for \code{NA}, 1 elsewhere).  When weights are given, an
+#'       \code{NA} in \code{Y1} has weight 0 as well.}
 #'     \item{\code{Cp.init}, \code{Cn.init}}{Explicit \eqn{Q \times R}
 #'       non-negative matrices for initialization.  Overrides warm.start.}
 #'     \item{\code{C.init}}{Explicit signed \eqn{Q \times R} matrix,
@@ -118,6 +119,10 @@
 #'
 #'   Rank aliases accepted here for backward compatibility:
 #'   \code{Q} for \code{rank1}, \code{R} for \code{rank2}.
+#' @section Missing values:
+#' Code a missing entry of \code{Y1} as \code{NA} (not as 0, which is an
+#' observed zero), or give it weight 0 in \code{Y1.weights}; see
+#' \code{\link{nmfkc}}.  \code{Y2} must not contain \code{NA}.
 #' @return An object of class \code{c("nmfae.signed", "nmfae", "nmf")} with:
 #' \item{X1}{Decoder basis (P1 x Q), column sum 1.}
 #' \item{Cp, Cn}{Non-negative parts of \eqn{\Theta} (each Q x R).}
@@ -255,7 +260,7 @@ nmf.rrr.signed <- function(Y1, Y2 = Y1, rank1 = 2, rank2 = NULL,
   if (ncol(Y1) != ncol(Y2)) stop("Y1 and Y2 must have the same number of columns (N).")
 
   P1 <- nrow(Y1); P2 <- nrow(Y2); N <- ncol(Y1)
-  Y1_signed <- any(Y1 < 0)
+  Y1_signed <- any(Y1 < 0, na.rm = TRUE)
   small <- 1e-16
   eps_init <- 1e-6
   start.time <- Sys.time()
@@ -287,6 +292,8 @@ nmf.rrr.signed <- function(Y1, Y2 = Y1, rank1 = 2, rank2 = NULL,
     if (!all(dim(Y1.weights) == dim(Y1)))
       stop("Y1.weights dimensions must match Y1.")
     Y1.weights[is.na(Y1.weights)] <- 0
+    ## an NA is not an observation, whatever weight it was given
+    Y1.weights[is.na(Y1)] <- 0
     Y1[is.na(Y1) | Y1.weights == 0] <- 0
   }
   has.weights <- !is.null(Y1.weights) && any(Y1.weights != 1)

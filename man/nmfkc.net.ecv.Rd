@@ -13,7 +13,8 @@ nmfkc.net.ecv(Y, rank = 1:3, type = c("tri", "bi", "signed"), ...)
 
 \item{type}{Model type: \code{"tri"} (default), \code{"bi"}, or \code{"signed"}.}
 
-\item{...}{Passed to the underlying fitter; also accepts:
+\item{...}{Passed to the underlying fitter (including the node covariates
+\code{A} of \code{\link{nmfkc.net}}); also accepts:
 \itemize{
 \item \code{nfolds} (default 5; \code{div} alias) and \code{seed}
 (default 123).

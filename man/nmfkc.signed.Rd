@@ -73,7 +73,7 @@ reparametrization, and the objective oscillated instead of descending.
 columns of \eqn{X} (default 0), penalizing
 \eqn{(\lambda/2)\lVert \mathrm{offdiag}(X^\top X)\rVert^2}.  Same
 convention as \code{\link{nmfkc}}; skipped when \code{X.restriction
-      = "fixed"}.
+    = "fixed"}.
 \item \code{X.L2.smooth}: non-negative L2 row-smoothness penalty on
 \eqn{X} (default 0), penalizing
 \eqn{(\lambda/2)\,\mathrm{tr}(X^\top L X)} with \eqn{L} the
@@ -160,7 +160,8 @@ Typical usage by \code{\link{nmfkc.signed.cv}} /
 weights for observation-level importance weighting are also
 supported.  Default \code{NULL}: if \code{Y} has \code{NA},
 a binary mask is auto-constructed (0 for \code{NA}, 1
-elsewhere); otherwise no weighting.
+elsewhere); otherwise no weighting.  When weights are given, an
+\code{NA} in \code{Y} has weight 0 as well.
 \item \code{nstart.signed}: number of restarts of the signed fit
 (default 1).  \strong{Signed models have more local minima than
 non-negative ones} because \eqn{\Theta = C_{+} - C_{-}} can take
@@ -239,6 +240,15 @@ least-squares sense without any non-negativity requirement on \eqn{Y}.
 When \eqn{A \ge 0} (so \eqn{A_{-} = 0}), the result reduces to
 \code{\link{nmfkc}}(Y, A, rank) with Euclidean loss, up to reordering.
 }
+\section{Missing values}{
+
+Code a missing entry of \code{Y} as \code{NA} (not as 0, which is an
+observed zero), or give it weight 0 in \code{Y.weights}; see
+\code{\link{nmfkc}}.  \code{A} must not contain \code{NA}.
+\code{\link{nmfkc.signed.cv}} and \code{\link{nmfkc.signed.ecv}} leave
+the missing entries out as well.
+}
+
 \section{Lifecycle}{
 
 This function is \strong{experimental}.  The interface may change in

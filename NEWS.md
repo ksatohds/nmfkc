@@ -1,9 +1,49 @@
 # nmfkc (development version)
 
-No function and no formal argument was added or removed since 1.0.6, and
-`nmfkc()` gives the same fits as before. Results change for `nmfkc.inference()`
-when the fit holds entries at zero, and for the anchor test of `nmfkc.ident()`
-in the cases named below.
+`nmfkc.net()` has a new argument `A`; no function was added or removed since
+1.0.6. `nmfkc()`, and `nmfkc.net()` without `A`, give the same fits as before,
+except for a `Y` with `NA` fitted with weights that are positive at the `NA`.
+Results also change for `nmfkc.inference()` when the fit holds entries at zero,
+for the anchor test of `nmfkc.ident()` in the cases named below, and for
+`nmfkc.cv()` and `nmfkc.signed.cv()` with weights.
+
+## `nmfkc.net()`: node covariates (`A`)
+
+With a non-negative `K x N` matrix `A` of node covariates (columns = nodes, as
+in `nmfkc()`), `nmfkc.net(Y, rank, A = A)` fits the symmetric model
+`Y ~ A'X C X'A` (`type = "tri"` only): `X` bundles the covariates into bases, `C`
+links the bases, and the membership of the nodes is `Z = A'X`. `A = diag(N)` is
+the model without covariates. The objective is non-increasing, entries not
+observed (`NA`, weight 0, `diag.exclude = TRUE`) are filled with their fitted
+values in each iteration, and `C` is finally solved exactly for the fitted `X`.
+Anchor covariates are given by `X.anchor`.
+
+`predict(fit, newA = )` gives the links, or the memberships, of nodes that were
+not in the network. `nmfkc.net.ecv()`, `nmfkc.net.rank()` and
+`nmfkc.net.consensus()` accept `A` as well; `nmfkc.net.inference()` and
+`nmfkc.net.DOT()` do not yet and stop with an error.
+
+## `NA` in `Y` together with weights
+
+An `NA` in `Y` is now unobserved also when weights are given. Without weights an
+`NA` has always been masked; with a `Y.weights` (`Y1.weights`) that was positive
+at the `NA`, the entry was fitted as an observed 0, without a message. Affected
+were `nmfkc()`, `nmfkc.cv()`, `nmfkc.signed()`, `nmfkc.net()`, `nmf.rrr()`,
+`nmf.rrr.cv()` and `nmf.rrr.signed()`. The element-wise cross-validations
+(`*.ecv()`) masked these entries already. Nothing changes when the weights are 0
+at every `NA`, or when `Y` has none. `nmf.rrr.signed()` also stopped with an
+error for a `Y1` with `NA` and no negative entry; it now fits it. The help pages
+have a new section "Missing values" on how to code them.
+
+## Sample-wise cross-validation with weights
+
+* `nmfkc.cv()` with weights other than 0 and 1 multiplied `Y` by the weights
+  before fitting it with the same weights, and squared the weights in the
+  held-out loss of `method = "EU"`. It now uses the loss of `nmfkc()`, linear in
+  the weights. Without weights, or with weights 0 and 1, nothing changes.
+* `nmfkc.signed.cv()` returned `NA` for a `Y` with `NA`, and ignored a
+  `Y.weights`. It now leaves out the entries that are `NA` or have weight 0, and
+  uses the weights in the fits and in the held-out loss.
 
 ## `nmfkc()`: anchor columns of `C` (`C.anchor`)
 

@@ -57,6 +57,9 @@ nmfkc.net.inference <- function(object, Y, wild.bootstrap = TRUE, ...) {
     stop("object must be of class 'nmfkc'.")
   if (is.null(object$X))
     stop("object must contain X matrix.")
+  if (inherits(object, "nmfkc.net.cov"))
+    stop("nmfkc.net.inference() is not available for a fit with covariates (A).",
+         call. = FALSE)
 
   ## Key: A = t(X) for symmetric NMF (Y = X C X')
   A <- t(object$X)
@@ -374,6 +377,9 @@ nmfkc.net.DOT <- function(
     Y.cluster       = c("soft", "hard"),
     ...
 ) {
+  if (inherits(result, "nmfkc.net.cov"))
+    stop("nmfkc.net.DOT() is not available for a fit with covariates (A).",
+         call. = FALSE)
   edge_fs <- .nmfkc_dot_edge_fontsize(
     .nmfkc_dot_dots(list(...), "edge.fontsize", "nmfkc.net.DOT")[["edge.fontsize", exact = TRUE]],
     "nmfkc.net.DOT")
@@ -837,6 +843,11 @@ nmfkc.net.DOT <- function(
 #'     (inter-cluster \emph{repulsion}).
 #' }
 #'
+#' With node covariates \code{A} the tri model becomes
+#' \eqn{Y \approx A^\top X C X^\top A}: the bases bundle the covariates, and the
+#' membership of a node follows from its covariates (see the section
+#' \dQuote{Node covariates}).
+#'
 #' \strong{Non-negative adjacency matrix assumption.} All three types
 #' assume \eqn{Y \ge 0} (a non-negative adjacency/affinity matrix).
 #' The qualifier \dQuote{signed} in \code{type = "signed"} refers to the
@@ -857,6 +868,9 @@ nmfkc.net.DOT <- function(
 #'   iteration can stop while the optimized quantity is still moving.  The
 #'   other fitters test the penalized value; this is kept as-is so existing
 #'   fits reproduce.
+#' @param A Optional \eqn{K \times N} non-negative matrix of node covariates
+#'   (columns = nodes, as in \code{\link{nmfkc}}), for \code{type = "tri"} only.
+#'   \code{NULL} (default) fits the model without covariates.
 #' @param ... Hidden options: \code{nstart} (default 1; see note below),
 #'   \code{seed} (default 123), \code{X.restriction}, \code{X.init},
 #'   \code{C.init} (tri only) or \code{Cp.init}/\code{Cn.init} (signed only),
@@ -881,7 +895,8 @@ nmfkc.net.DOT <- function(
 #' supported.  If \code{Y.weights} is \code{NULL} (default) and \code{Y}
 #' contains \code{NA}, a binary mask is auto-generated (0 at \code{NA}
 #' positions, 1 elsewhere), and the \code{NA} entries in \code{Y} are
-#' replaced by 0 so the multiplicative updates can proceed.
+#' replaced by 0 so the multiplicative updates can proceed.  When weights are
+#' given, an \code{NA} in \code{Y} has weight 0 as well.
 #'
 #' \strong{\code{X.init}} controls the initialization of the N x Q basis
 #' matrix \eqn{X}.  Accepted values:
@@ -909,9 +924,9 @@ nmfkc.net.DOT <- function(
 #'     \code{abs(rnorm(N * Q)) * 0.1}.  Kept for backward compatibility.
 #'   \item A numeric N x Q matrix supplied by the user (used as-is).
 #' }
-#' The anchor options of \code{\link{nmfkc}} (\code{X.init = "spa"},
-#' \code{X.anchor}) are not available for the symmetric model; passing them
-#' is an error rather than being ignored.
+#' Without \code{A}, the anchor options of \code{\link{nmfkc}}
+#' (\code{X.init = "spa"}, \code{X.anchor}) are not available; passing them is
+#' an error rather than being ignored.
 #' When \code{nstart > 1}, each restart uses a distinct seed so that
 #' k-means / runif / NNDSVDar produce different candidate initial
 #' values across the multi-start loop.
@@ -923,9 +938,94 @@ nmfkc.net.DOT <- function(
 #' during exploration to reduce the chance of being trapped at a
 #' suboptimal stationary point.  The default 1 is intended for fast
 #' development; raise for publication-grade runs.
+#' @section Node covariates:
+#' With \code{A} the model is \eqn{Y \approx A^\top X C X^\top A}, where
+#' \eqn{X} (\eqn{K \times Q}, column sums 1) bundles the \eqn{K} covariates into
+#' \eqn{Q} bases and \eqn{C} (\eqn{Q \times Q}, symmetric, non-negative) links
+#' the bases.  The membership of the nodes is \eqn{Z = A^\top X}
+#' (\eqn{N \times Q}), so the links of a node outside the network are predicted
+#' from its covariates (\code{\link{predict.nmfkc.net.cov}}).  With
+#' \code{A = diag(N)} the model is the one without covariates.
+#'
+#' \strong{Updates.}  Each iteration updates \eqn{C}, then \eqn{X}.  When the
+#' full step of \eqn{X} would raise the objective, the ratio is raised to the
+#' power 1/4 for that iteration, which never does; the objective is therefore
+#' non-increasing.  Entries of \eqn{Y} that are not observed (\code{NA}, weight
+#' 0, or the diagonal under \code{diag.exclude}) are replaced by their current
+#' fitted values at the start of each iteration.  After the last iteration
+#' \eqn{C} is solved exactly for the final \eqn{X} by non-negative least
+#' squares, unless \code{C.polish = FALSE}.  The default \code{epsilon} suits a
+#' first look; use \code{1e-8} for results to be reported.
+#'
+#' \strong{Options} (through \code{...}).  \code{nstart}, \code{seed},
+#' \code{C.init}, \code{diag.exclude} and \code{prefix} are as above;
+#' \code{Y.weights} must be 0 (not observed) or 1.  \code{X.restriction} is
+#' always \code{"colSums"}, and \code{C.L1} and \code{X.L2.ortho} are not
+#' available.
+#' \itemize{
+#'   \item \code{X.init}: a method listed above, applied to the
+#'     \eqn{K \times K} matrix \eqn{A Y A^\top}; \code{"spa"} (covariates
+#'     chosen by the successive projection algorithm, see \code{\link{nmfkc}});
+#'     \code{"kmeans_ind"} (the clusters of \code{"kmeans"}, started from the
+#'     memberships instead of the centers); or a \eqn{K \times Q} matrix.
+#'     Zeros of a matrix are kept by the updates, so a matrix with one positive
+#'     entry per row fits a hard partition of the covariates.
+#'   \item \code{X.anchor}: \code{"spa"}, or one covariate (index or name) per
+#'     basis.  An anchor covariate belongs to its basis alone; basis \eqn{q} is
+#'     the one of the \eqn{q}-th anchor, and the bases are not reordered.  The
+#'     start is then fixed and \code{nstart} is not used.
+#'   \item \code{C.polish} (default \code{TRUE}): the final exact solution for
+#'     \eqn{C}.
+#' }
+#' \code{\link{nmfkc.net.ecv}}, \code{\link{nmfkc.net.rank}} and
+#' \code{\link{nmfkc.net.consensus}} accept \code{A} as well.
+#' \code{\link{nmfkc.net.inference}} and \code{\link{nmfkc.net.DOT}} do not yet.
+#' @section Missing values:
+#' Code a missing entry of \code{Y} as \code{NA} (not as 0, which is an
+#' observed zero), or give it weight 0 in \code{Y.weights}; see
+#' \code{\link{nmfkc}}.  \code{NA} in one of \code{Y[i, j]} and
+#' \code{Y[j, i]} makes the pair missing.  When self-links are not observed,
+#' use \code{diag.exclude = TRUE}.  \code{A} must not contain \code{NA}.
 #' @return Object of class \code{c("nmfkc.net.<type>", "nmfkc.net", "nmfkc")}.
 #'   For \code{type = "signed"} the return also carries \code{$Cp, $Cn}.
-#' @seealso \code{\link{nmfkc.net.ecv}}, \code{\link{nmfkc.net.DOT}}
+#'
+#'   With \code{A} the class starts with \code{"nmfkc.net.cov"}, \code{X},
+#'   \code{X.prob} and \code{X.cluster} refer to the covariates, and the fit
+#'   also carries
+#'   \describe{
+#'     \item{\code{Z}, \code{Z.prob}, \code{Z.cluster}}{Membership of the nodes,
+#'       \eqn{Z = A^\top X} (\eqn{N \times Q}), its row shares, and the basis
+#'       with the largest share (\code{NA} for a node whose covariates are all
+#'       zero).}
+#'     \item{\code{r.squared.overall}}{\eqn{1 - SSE/SST} over the observed
+#'       entries, with \eqn{SST} about their mean -- the definition of
+#'       \code{r.squared.cv} in \code{\link{nmfkc.net.ecv}}.  (\code{r.squared}
+#'       is the squared correlation, as in every fit of the package.)}
+#'     \item{\code{n.damped}}{Number of iterations that used the power 1/4.}
+#'     \item{\code{C.polish.status}, \code{C.polish.unident}}{Outcome of the
+#'       final solution for \eqn{C}: \code{"ok"}; \code{"off"} (not asked for);
+#'       \code{"skipped"} (rank above 20); \code{"rank-deficient"} (\eqn{C} is
+#'       not determined given \eqn{X}) or \code{"kept"} (no improvement), the
+#'       \eqn{C} of the updates being kept in these cases.  The second counts
+#'       the entries of \eqn{C} on which no observed entry depends; with
+#'       \code{"ok"} they are 0.}
+#'     \item{\code{X.anchor}}{The anchor covariates, only when used.}
+#'   }
+#' @seealso \code{\link{nmfkc.net.ecv}}, \code{\link{nmfkc.net.DOT}},
+#'   \code{\link{predict.nmfkc.net.cov}}
+#' @examples
+#' ## 20 nodes in 4 classes; classes 1-2 and 3-4 are linked more closely
+#' class <- rep(1:4, each = 5)
+#' A <- 1 * outer(1:4, class, "==")
+#' rownames(A) <- paste0("class", 1:4)
+#' set.seed(1)
+#' Y <- outer(class, class, function(a, b) ifelse((a > 2) == (b > 2), 3, 1))
+#' Y <- Y + matrix(runif(400), 20, 20); Y <- (Y + t(Y)) / 2
+#' nmfkc.net(Y, rank = 2)$X.cluster             # nodes, without covariates
+#' fit <- nmfkc.net(Y, rank = 2, A = A, diag.exclude = TRUE, epsilon = 1e-8)
+#' round(fit$X, 3)                              # which classes form a basis
+#' fit$C
+#' fit$Z.cluster                                # nodes
 #' @section Lifecycle:
 #' This function is \strong{experimental}. The interface may change in
 #' future versions; details are to be described in an upcoming paper.
@@ -933,10 +1033,11 @@ nmfkc.net.DOT <- function(
 #' @export
 nmfkc.net <- function(Y, rank = 2, type = c("tri", "bi", "signed"),
                       epsilon = 1e-4, maxit = 5000,
-                      verbose = FALSE, ...) {
+                      verbose = FALSE, A = NULL, ...) {
   cl <- match.call()
   type <- match.arg(type)
   ex <- list(...)
+  if (!is.null(A)) A <- .nmfkc.net.cov.check(A, NROW(Y), type, ex)
 
   nstart        <- if (!is.null(ex$nstart))        ex$nstart        else 1L
   seed          <- if (!is.null(ex$seed))          ex$seed          else 123L
@@ -951,7 +1052,8 @@ nmfkc.net <- function(Y, rank = 2, type = c("tri", "bi", "signed"),
   X.init        <- if (!is.null(ex$X.init))        ex$X.init        else "kmeans"
   ## The anchor options of nmfkc() are not available for the symmetric
   ## model Y ~ X X^T (or X C X^T).  Refuse rather than let X.anchor be dropped.
-  if (!is.null(ex$X.anchor) || identical(X.init, "spa"))
+  ## With covariates they are.
+  if (is.null(A) && (!is.null(ex$X.anchor) || identical(X.init, "spa")))
     stop("nmfkc.net(): X.anchor and X.init = \"spa\" are not available ",
          "for the symmetric model.", call. = FALSE)
   C.init        <- ex$C.init       # tri only
@@ -995,6 +1097,8 @@ nmfkc.net <- function(Y, rank = 2, type = c("tri", "bi", "signed"),
     if (!isSymmetric(Y.weights, tol = 1e-10))
       Y.weights <- (Y.weights + t(Y.weights)) / 2
     Y.weights[is.na(Y.weights)] <- 0
+    ## an NA is not an observation, whatever weight it was given
+    Y.weights[is.na(Y)] <- 0
     Y[is.na(Y) | Y.weights == 0] <- 0
   } else if (anyNA(Y)) {
     stop("Y contains NA; please impute, remove, or supply Y.weights.")
@@ -1022,6 +1126,18 @@ nmfkc.net <- function(Y, rank = 2, type = c("tri", "bi", "signed"),
     stop("nmfkc.net(type='", type, "') requires Y >= 0 ",
          "(Y is expected to be a non-negative adjacency matrix; ",
          "`type = \"signed\"` refers to the middle coefficient C, not Y).")
+  }
+
+  ## ---- node covariates: Y ~ A'X C X'A (R/nmfkc.net.cov.R) ----
+  if (!is.null(A)) {
+    if (has.weights && any(Wmat != 0 & Wmat != 1))
+      stop("nmfkc.net(): with covariates Y.weights must be 0 (not observed) or ",
+           "1, and symmetric.", call. = FALSE)
+    return(.nmfkc.net.cov.fit(Y, A, Q, obs = if (has.weights) Wmat > 0,
+                              diag.exclude = diag.exclude, epsilon = epsilon,
+                              maxit = maxit, nstart = nstart, seed = seed,
+                              X.init = X.init, ex = ex, prefix = prefix,
+                              cl = cl, t0 = t0))
   }
 
   ## ---- run_once dispatches to the appropriate MU kernel ----
@@ -1294,6 +1410,11 @@ nmfkc.net <- function(Y, rank = 2, type = c("tri", "bi", "signed"),
 }
 
 
+## Node membership of a network fit (N x Q): A'X with covariates, else X.
+.nmfkc.net.nodes <- function(object)
+  if (inherits(object, "nmfkc.net.cov")) object$Z else object$X
+
+
 ## ECV: upper-triangle element-wise cross-validation
 ## ==============================================================
 
@@ -1370,7 +1491,8 @@ nmfkc.net <- function(Y, rank = 2, type = c("tri", "bi", "signed"),
 #' @param Y Symmetric N x N non-negative matrix.
 #' @param rank Integer vector of ranks to evaluate. Default \code{1:3}.
 #' @param type Model type: \code{"tri"} (default), \code{"bi"}, or \code{"signed"}.
-#' @param ... Passed to the underlying fitter; also accepts:
+#' @param ... Passed to the underlying fitter (including the node covariates
+#'   \code{A} of \code{\link{nmfkc.net}}); also accepts:
 #'   \itemize{
 #'     \item \code{nfolds} (default 5; \code{div} alias) and \code{seed}
 #'       (default 123).
@@ -1500,7 +1622,7 @@ nmfkc.net.ecv <- function(Y, rank = 1:3,
     fit <- suppressMessages(do.call(nmfkc.net,
              c(list(Y = Y, rank = q, type = type,
                     Y.weights = W, verbose = FALSE), fa)))
-    Yhat <- fit$X %*% fit$C %*% t(fit$X)
+    Yhat <- if (is.null(ex$A)) fit$X %*% fit$C %*% t(fit$X) else fit$XB
     e <- Y[test_ut] - Yhat[test_ut]
     if (is.null(W.user)) {
       mse <- mean(e^2); sse <- sum(e^2)
@@ -1619,7 +1741,7 @@ nmfkc.net.ecv <- function(Y, rank = 1:3,
 #'   eff.rank only, and recommends the R-squared elbow).
 #' @param plot Logical; draw the diagnostics plot (default \code{TRUE}).
 #' @param ... Passed on to \code{\link{nmfkc.net}} and
-#'   \code{\link{nmfkc.net.ecv}} (e.g.\ \code{nstart}, \code{maxit},
+#'   \code{\link{nmfkc.net.ecv}} (e.g.\ \code{A}, \code{nstart}, \code{maxit},
 #'   \code{nfolds}, \code{seed}).  Also accepts \code{cores}
 #'   (\code{getOption("mc.cores", 1L)}) to fit the per-rank models (and the
 #'   ECV grid) in parallel; results are identical for any \code{cores}
@@ -1658,7 +1780,7 @@ nmfkc.net.rank <- function(Y, rank = 1:5, type = c("tri", "bi", "signed"),
     f <- suppressMessages(do.call(nmfkc.net,
            c(list(Y = Y, rank = rank[i], type = type, verbose = FALSE),
              net_args)))
-    list(rs = f$r.squared, er = .effective.rank(t(f$X)))
+    list(rs = f$r.squared, er = .effective.rank(t(.nmfkc.net.nodes(f))))
   }, cores = if (length(rank) > 1L) cores else 1L)
   rs <- vapply(per_rank, function(z) z$rs, numeric(1))
   er <- vapply(per_rank, function(z) z$er, numeric(1))
@@ -1688,7 +1810,12 @@ nmfkc.net.rank <- function(Y, rank = 1:5, type = c("tri", "bi", "signed"),
 summary.nmfkc.net <- function(object, ...) {
   N <- object$dims["N"]; Q <- object$rank
   small <- 1e-16
-  dims_str <- sprintf("Y(%d,%d)~X(%d,%d)C(%d,%d)X'", N, N, N, Q, Q, Q)
+  cov <- inherits(object, "nmfkc.net.cov")
+  K <- if (cov) object$dims["K"] else N
+  dims_str <- if (cov)
+    sprintf("Y(%d,%d)~A'(%d,%d)X(%d,%d)C(%d,%d)X'A", N, N, N, K, K, Q, Q, Q)
+  else sprintf("Y(%d,%d)~X(%d,%d)C(%d,%d)X'", N, N, N, Q, Q, Q)
+  ZX <- .nmfkc.net.nodes(object)
 
   ans <- list(
     call = object$call,
@@ -1704,16 +1831,20 @@ summary.nmfkc.net <- function(object, ...) {
     r.squared.centered = object$r.squared.centered,
     mae       = object$mae,
     ## Effective rank over the Q factors' membership across the N nodes
-    ## (X is N x Q, so transpose to factors x nodes).
-    effective.rank = .effective.rank(t(object$X)),
+    ## (X -- with covariates A'X -- is N x Q, so transpose to factors x nodes).
+    effective.rank = .effective.rank(t(ZX)),
 
     X.sparsity      = mean(object$X  < 1e-4),
     C.sparsity      = mean(abs(object$C) < 1e-4),
 
     X.range = range(object$X),
     C.range = range(object$C),
-    X.cluster.counts = table(object$X.cluster)
+    X.cluster.counts = table(if (cov) object$Z.cluster else object$X.cluster)
   )
+  if (cov) {
+    ans$covariates <- TRUE
+    ans$r.squared.overall <- object$r.squared.overall
+  }
   class(ans) <- "summary.nmfkc.net"
   ans
 }
@@ -1735,13 +1866,17 @@ print.summary.nmfkc.net <- function(x, digits = max(3L, getOption("digits") - 3L
   .print.convergence(x)
 
   .print.fit.statistics(x, digits = digits)
+  if (!is.null(x$r.squared.overall))
+    cat(sprintf("  %-24s %s\n", "R-squared (1 - SSE/SST):",
+                format(x$r.squared.overall, digits = digits)))
 
   .print.structure.diagnostics(
     sparsity = c("Basis (X)" = x$X.sparsity, "C" = x$C.sparsity))
   cat(sprintf("  %-24s [%.3g, %.3g]\n", "X range:", x$X.range[1], x$X.range[2]))
   cat(sprintf("  %-24s [%.3g, %.3g]\n", "C range:", x$C.range[1], x$C.range[2]))
 
-  cat("\nCluster sizes (hard assignment by argmax of X):\n  ")
+  cat("\nCluster sizes (hard assignment by argmax of ",
+      if (isTRUE(x$covariates)) "A'X" else "X", "):\n  ", sep = "")
   print(x$X.cluster.counts)
   cat("\n")
   invisible(x)

@@ -21,8 +21,9 @@ Ignored when \code{Y} is a formula.}
 \item{\code{Y.weights}}{Non-negative weight matrix or vector
 (\code{lm()}-style: loss \eqn{\sum W \, r^2}).  Binary
 \code{{0,1}} masks (\code{TRUE} / \code{FALSE} also accepted)
-are the typical ECV usage -- 0/\code{FALSE} excludes an element.
-See \code{\link{nmfkc}} for full details.}
+are the typical ECV usage -- 0/\code{FALSE} excludes an element,
+as does \code{NA} in \code{Y}.  The held-out loss is weighted in the
+same way.  See \code{\link{nmfkc}} for full details.}
 \item{\code{div}}{Number of folds (\eqn{k}); default: \code{5}.}
 \item{\code{seed}}{Integer seed for reproducible partitioning; default: \code{123}.}
 \item{\code{shuffle}}{Logical. If \code{TRUE} (default), randomly shuffles samples (standard CV);
@@ -35,7 +36,7 @@ if \code{FALSE}, splits sequentially (block CV; recommended for time series).}
 \value{
 A list with components:
 \describe{
-\item{\code{objfunc}}{Mean loss per valid entry over all folds (MSE for \code{method="EU"}).}
+\item{\code{objfunc}}{Mean loss per valid entry (not \code{NA}, positive weight) over all folds (MSE for \code{method="EU"}).}
 \item{\code{sigma}}{Residual standard error (RMSE). Available only if \code{method="EU"}; on the same scale as \code{Y}.}
 \item{\code{objfunc.block}}{Loss for each fold.}
 \item{\code{block}}{Vector of fold indices (1, …, \code{div}) assigned to each column of \eqn{Y}.}

@@ -191,7 +191,8 @@
 #'       weights for observation-level importance weighting are also
 #'       supported.  Default \code{NULL}: if \code{Y} has \code{NA},
 #'       a binary mask is auto-constructed (0 for \code{NA}, 1
-#'       elsewhere); otherwise no weighting.
+#'       elsewhere); otherwise no weighting.  When weights are given, an
+#'       \code{NA} in \code{Y} has weight 0 as well.
 #'     \item \code{nstart.signed}: number of restarts of the signed fit
 #'       (default 1).  \strong{Signed models have more local minima than
 #'       non-negative ones} because \eqn{\Theta = C_{+} - C_{-}} can take
@@ -211,6 +212,13 @@
 #'     \item \code{cores}: number of workers used for the restarts when
 #'       \code{nstart.signed > 1} (default 1, i.e. sequential).
 #'   }
+#'
+#' @section Missing values:
+#' Code a missing entry of \code{Y} as \code{NA} (not as 0, which is an
+#' observed zero), or give it weight 0 in \code{Y.weights}; see
+#' \code{\link{nmfkc}}.  \code{A} must not contain \code{NA}.
+#' \code{\link{nmfkc.signed.cv}} and \code{\link{nmfkc.signed.ecv}} leave
+#' the missing entries out as well.
 #'
 #' @return An object of class \code{c("nmfkc.signed", "nmfkc")} with
 #' \itemize{
@@ -462,6 +470,8 @@ nmfkc.signed <- function(Y, A, rank = NULL,
     if (!all(dim(Y.weights) == dim(Y)))
       stop("Y.weights dimensions must match Y.")
     Y.weights[is.na(Y.weights)] <- 0
+    ## an NA is not an observation, whatever weight it was given
+    Y.weights[is.na(Y)] <- 0
     Y[is.na(Y) | Y.weights == 0] <- 0
   } else if (any(is.na(Y))) {
     stop("Y contains NA; please impute, remove, or supply Y.weights.")
@@ -1293,12 +1303,16 @@ print.summary.nmfkc.signed <- function(x,
 #' weighted refit with \eqn{X} fixed.
 #'
 #' @param Y Real-valued \eqn{Q_{\mathrm{obs}} \times N} response matrix
-#'   (signed entries allowed).
+#'   (signed entries allowed).  Entries that are \code{NA} are left out of
+#'   the fits and of the held-out loss.
 #' @param A Real-valued \eqn{D \times N} covariate matrix (signed).
 #' @param rank Integer \eqn{Q}.
 #' @param ... Passed to \code{\link{nmfkc.signed}}; also accepts
 #'   \code{nfolds} (default 5; \code{div} alias), \code{seed}
 #'   (default 123), \code{shuffle} (default \code{TRUE}).
+#'   \code{Y.weights} (a matrix, one weight per column, or a scalar) is used
+#'   in the fits and in the held-out loss \eqn{\sum W r^2}, which is divided
+#'   by the number of entries with positive weight.
 #'
 #' @section Lifecycle:
 #' This function is \strong{experimental}.
@@ -1337,6 +1351,12 @@ nmfkc.signed.cv <- function(Y, A, rank = 2, ...) {
   fit_args$Q <- NULL
   fit_args$verbose <- NULL; fit_args$Y.weights <- NULL
 
+  ## A caller's Y.weights is kept in every fit and weights the held-out loss;
+  ## obs marks the entries that count (not NA, positive weight).
+  W.user <- .ecv.user.weights(extra$Y.weights, nrow(Y), N, "nmfkc.signed.cv")
+  obs <- !is.na(Y)
+  if (!is.null(W.user)) obs <- obs & W.user > 0
+
   ## Create folds over columns
   set.seed(seed)
   idx <- if (isTRUE(shuffle)) sample.int(N) else seq_len(N)
@@ -1350,24 +1370,31 @@ nmfkc.signed.cv <- function(Y, A, rank = 2, ...) {
   ## Per-fold: fit on train columns (via Y.weights = 0 on test columns),
   ## then score on held-out columns using Yhat = X C A
   objfunc.block <- numeric(nfolds)
+  has.obs <- logical(nfolds)
   ## block: integer vector of length N assigning each column to a fold
   ## (matches main nmfkc.cv's output shape).
   block <- integer(N)
   for (k in 1:nfolds) block[folds[[k]]] <- k
   for (k in 1:nfolds) {
     test_cols <- folds[[k]]
-    W <- matrix(1, nrow = nrow(Y), ncol = N)
+    W <- if (is.null(W.user)) matrix(1, nrow = nrow(Y), ncol = N) else W.user
     W[, test_cols] <- 0
     fit <- suppressMessages(do.call(
       nmfkc.signed,
       c(list(Y = Y, A = A, rank = rank, verbose = FALSE,
              Y.weights = W), fit_args)))
     Yhat_test <- fit$X %*% fit$C %*% A[, test_cols, drop = FALSE]
-    objfunc.block[k] <- mean((Y[, test_cols, drop = FALSE] - Yhat_test)^2)
+    loss <- (Y[, test_cols, drop = FALSE] - Yhat_test)^2
+    if (!is.null(W.user)) loss <- W.user[, test_cols, drop = FALSE] * loss
+    obs_test <- obs[, test_cols, drop = FALSE]
+    has.obs[k] <- any(obs_test)
+    objfunc.block[k] <- if (has.obs[k]) mean(loss[obs_test]) else NA_real_
   }
+  ## a fold without any observed entry says nothing and is left out
+  objfunc <- mean(objfunc.block[has.obs])
   structure(list(
-    objfunc = mean(objfunc.block),
-    sigma = sqrt(mean(objfunc.block)),
+    objfunc = objfunc,
+    sigma = sqrt(objfunc),
     objfunc.block = objfunc.block,
     block = block,
     ## The inherited print.nmfkc.cv reads these two for its header; without
