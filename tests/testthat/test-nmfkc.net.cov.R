@@ -239,7 +239,183 @@ test_that("what the covariate model does not cover is refused", {
   expect_error(nmfkc.net(Y, 2, A = A, Y.weights = matrix(0.5, 30, 30)), "must be 0")
   expect_error(nmfkc.net(Y, 2, A = A, X.init = matrix(1, 30, 2)), "nrow\\(A\\), rank")
   f <- nmfkc.net(Y, 2, A = A)
-  expect_error(nmfkc.net.inference(f, Y), "not available")
-  expect_error(nmfkc.inference(f, Y), "not available")
-  expect_error(nmfkc.net.DOT(f), "not available")
+  expect_error(nmfkc.inference(f, Y), "use nmfkc.net.inference")
+})
+
+## ---- importance, inference and diagram ----
+## 5 categories in 3 bases; bases 1 and 3 are not linked
+.cov_cat <- function(seed = 2) {
+  set.seed(seed)
+  g <- rep(1:5, each = 8); b <- c(1, 1, 2, 2, 3)[g]
+  M <- matrix(c(4, 1, 0, 1, 5, 2, 0, 2, 6), 3)
+  Y <- matrix(rpois(1600, M[b, b]), 40); Y[lower.tri(Y)] <- t(Y)[lower.tri(Y)]
+  A <- 1 * outer(1:5, g, "=="); rownames(A) <- paste0("g", 1:5)
+  list(Y = Y, A = A, X0 = 1 * outer(c(1, 1, 2, 2, 3), 1:3, "=="))
+}
+.cov_soft <- function() {
+  d <- .cov_cat(); set.seed(4)
+  d$A <- rbind(d$A, z = runif(40)); d
+}
+## design matrix of the distinct pairs, written out
+.cov_brute <- function(f, Y, O, self) {
+  Z <- f$Z; Q <- ncol(Z); N <- nrow(Z)
+  ij <- which(upper.tri(Y, diag = self) & O, arr.ind = TRUE)
+  pr <- which(upper.tri(diag(Q), diag = TRUE), arr.ind = TRUE)
+  X <- apply(pr, 1, function(p) (Z[ij[, 1], p[1]] * Z[ij[, 2], p[2]] +
+         Z[ij[, 1], p[2]] * Z[ij[, 2], p[1]]) * if (p[1] == p[2]) 0.5 else 1)
+  w <- ifelse(ij[, 1] == ij[, 2], 0.5, 1)
+  B <- solve(crossprod(X * sqrt(w)))
+  th <- as.vector(B %*% crossprod(X, w * Y[ij]))
+  u <- X * (w * (Y[ij] - as.vector(X %*% th)))
+  inc <- matrix(0, N, nrow(ij))
+  inc[cbind(ij[, 1], seq_len(nrow(ij)))] <- 1
+  inc[cbind(ij[, 2], seq_len(nrow(ij)))] <- 1
+  psd <- function(M) {
+    e <- eigen((M + t(M)) / 2); e$vectors %*% (pmax(e$values, 0) * t(e$vectors))
+  }
+  k <- N / (N - 1); se <- function(M) sqrt(diag(B %*% M %*% B))
+  list(th = th, hc = se(crossprod(u)), dyadic2 = se(k * crossprod(inc %*% u)),
+       dyadic = se(k * psd(t(u) %*% ((crossprod(inc) > 0) * 1) %*% u)))
+}
+
+test_that("A: C.importance is the loss of R^2 when a link is deleted", {
+  d <- .cov_soft(); Y <- d$Y; Y[3, 9] <- Y[9, 3] <- NA
+  f <- suppressWarnings(nmfkc.net(Y, 3, A = d$A, diag.exclude = TRUE))
+  p <- which(upper.tri(Y) & !is.na(Y))
+  r2 <- function(C) 1 - sum((Y - f$Z %*% C %*% t(f$Z))[p]^2) /
+                        sum((Y[p] - mean(Y[p]))^2)
+  I <- f$C
+  for (q in 1:3) for (r in 1:3) {
+    C1 <- f$C; C1[q, r] <- C1[r, q] <- 0; I[q, r] <- r2(f$C) - r2(C1)
+  }
+  expect_equal(f$C.importance, I, tolerance = 1e-10)
+  expect_equal(f$C.importance, t(f$C.importance))
+  expect_named(f$X.contrib, rownames(d$A))
+  ## one-hot A: each node belongs to its category only
+  h <- nmfkc.net(d$Y, 3, A = d$A[1:5, ], X.init = d$X0)
+  expect_equal(unname(h$X.contrib), rep(1, 5), tolerance = 1e-8)
+})
+
+test_that("A: inference equals the explicit least squares over the pairs", {
+  d <- .cov_soft(); Y <- d$Y; O <- matrix(TRUE, 40, 40)
+  O[2, 7] <- O[7, 2] <- O[11, 30] <- O[30, 11] <- FALSE
+  Yna <- Y; Yna[!O] <- NA; Y0 <- Y; Y0[!O] <- 0
+  ut <- upper.tri(diag(3), diag = TRUE)
+  for (self in c(TRUE, FALSE)) {
+    f <- suppressWarnings(nmfkc.net(Yna, 3, A = d$A, diag.exclude = !self,
+                                    epsilon = 1e-9))
+    b <- .cov_brute(f, Y0, O, self)
+    for (s in c("dyadic", "dyadic2", "hc")) {
+      i <- suppressWarnings(nmfkc.net.inference(f, Yna, se = s))
+      expect_equal(i$C.ls[ut], b$th, tolerance = 1e-8)
+      expect_equal(i$C.se[ut], b[[s]], tolerance = 1e-8)
+    }
+    expect_equal(i$n.pairs, sum(O[upper.tri(O, diag = self)]))
+    ## an entry of C is at zero here, so the estimate is not the fitted C
+    expect_true(any(f$C == 0) && min(i$C.ls) < 0)
+  }
+  ## all links present: the estimate is the fitted C
+  Y3 <- Y + 3
+  f <- suppressWarnings(nmfkc.net(Y3, 3, A = d$A, epsilon = 1e-9))
+  expect_true(all(f$C > 0))
+  expect_equal(unname(suppressWarnings(nmfkc.net.inference(f, Y3))$C.ls),
+               unname(f$C), tolerance = 1e-6)
+  ## weights 0 are the missing pairs
+  W <- O * 1
+  f <- suppressWarnings(nmfkc.net(Y, 3, A = d$A, diag.exclude = TRUE, Y.weights = W))
+  g <- suppressWarnings(nmfkc.net(Yna, 3, A = d$A, diag.exclude = TRUE))
+  expect_equal(suppressWarnings(nmfkc.net.inference(f, Y, Y.weights = W))$coefficients,
+               suppressWarnings(nmfkc.net.inference(g, Yna))$coefficients)
+  expect_warning(expect_warning(nmfkc.net.inference(f, Y), "not the matrix"), "overlap")
+})
+
+test_that("A: inference with categories, multiplicity and messages", {
+  d <- .cov_cat()
+  f <- nmfkc.net(d$Y, 3, A = d$A, diag.exclude = TRUE, X.init = d$X0)
+  set.seed(9); before <- .Random.seed
+  expect_silent(i <- nmfkc.net.inference(f, d$Y))
+  expect_identical(.Random.seed, before)
+  expect_identical(i$coefficients, nmfkc.net.inference(f, d$Y)$coefficients)
+  expect_s3_class(i, "nmfkc.net.inference")
+  expect_equal(i$overlap, 0)
+  cf <- i$coefficients
+  expect_equal(paste(cf$Basis.row, cf$Basis.col),
+               c("Basis1 Basis2", "Basis1 Basis3", "Basis2 Basis3"))
+  ## the absent link is exactly 0: nothing to test
+  expect_equal(cf$Estimate[2], 0)
+  expect_true(all(is.na(cf[2, c("SE", "z_value", "p_value", "p_adj")])))
+  expect_true(all(cf$p_adj[-2] < 0.01))
+  expect_true(all(cf$p_adj[-2] >= cf$p_value[-2]))
+  h <- nmfkc.net.inference(f, d$Y, adjust = "holm")$coefficients
+  expect_equal(h$p_adj[-2], stats::p.adjust(h$p_value[-2], "holm"))
+  n <- nmfkc.net.inference(f, d$Y, adjust = "none")$coefficients
+  expect_equal(n$p_adj, n$p_value)
+  expect_warning(nmfkc.net.inference(f, d$Y, wild.B = 10), "ignored")
+  expect_error(nmfkc.net.inference(f, d$Y[1:5, 1:5]), "40 x 40")
+  expect_error(nmfkc.net.inference(f, d$Y, se = "none"))
+  out <- capture.output(print(summary(i)))
+  expect_true(any(grepl("X taken as known", out)))
+  expect_equal(summary(i)$sigma, f$sigma)          # not sigma2.used
+  expect_equal(summary(f)$sigma, f$sigma)
+  expect_true(any(grepl("Basis1:Basis3 .* NA", out)))
+  expect_false(any(grepl("descriptive", out)))
+  expect_true(any(grepl("Adjustment for 2 links", out)))
+  for (s in c("dyadic", "dyadic2", "hc"))
+    expect_equal(is.na(nmfkc.net.inference(f, d$Y, se = s)$coefficients$SE),
+                 c(FALSE, TRUE, FALSE))
+  ## a link whose pairs are all equal has no standard error either, but is drawn
+  Y1 <- d$Y; Y1[1:8, 33:40] <- 2; Y1[33:40, 1:8] <- 2
+  f1 <- nmfkc.net(Y1, 5, A = d$A, diag.exclude = TRUE, X.init = diag(5))
+  i1 <- nmfkc.net.inference(f1, Y1)
+  k <- which(i1$coefficients$Basis.row == "Basis1" & i1$coefficients$Basis.col == "Basis5")
+  expect_equal(i1$coefficients$Estimate[k], 2)
+  expect_true(is.na(i1$coefficients$SE[k]))
+  expect_true(grepl(sprintf('X_1 -> X_5 [label="%.2f%%",', 100 * f1$C.importance[1, 5]),
+                    nmfkc.net.DOT(i1, link.min = 0), fixed = TRUE))
+  ## the predictions of the fit are still available
+  expect_equal(predict(i, newA = d$A), predict(f, newA = d$A))
+  ## memberships that are collinear
+  Z1 <- f; Z1$Z[, 3] <- Z1$Z[, 1] + Z1$Z[, 2]
+  expect_error(suppressWarnings(nmfkc.net.inference(Z1, d$Y)), "not determined")
+  ## an empty basis
+  Z2 <- f; Z2$Z[, 3] <- 0
+  e <- suppressWarnings(nmfkc.net.inference(Z2, d$Y))$coefficients
+  expect_equal(is.na(e$Estimate), c(FALSE, TRUE, TRUE))
+})
+
+test_that("A: nmfkc.net.DOT() draws the layers and the links by importance", {
+  d <- .cov_cat()
+  f <- nmfkc.net(d$Y, 3, A = d$A, diag.exclude = TRUE, X.init = d$X0)
+  n <- function(p, x) lengths(regmatches(x, gregexpr(p, x)))
+  has <- function(x) c(node = n("\n +Y_[0-9]+ \\[", x), cov = n("\n +A_[0-9]+ \\[", x),
+                       link = n("X_[0-9] -> X_[0-9]", x))
+  expect_equal(has(nmfkc.net.DOT(f)), c(node = 40, cov = 0, link = 2))
+  expect_equal(has(nmfkc.net.DOT(f, view = "covariate")), c(node = 0, cov = 5, link = 2))
+  expect_equal(has(nmfkc.net.DOT(f, view = "full")), c(node = 40, cov = 5, link = 2))
+  b <- nmfkc.net.DOT(f, view = "bundle")
+  expect_equal(has(b), c(node = 0, cov = 0, link = 2))
+  imp <- 100 * f$C.importance
+  expect_match(b, sprintf('X_2 -> X_3 [label="%.2f%%", penwidth=5.00', imp[2, 3]), fixed = TRUE)
+  expect_match(b, sprintf("Basis1\\nwithin %.2f%%", imp[1, 1]), fixed = TRUE)
+  expect_equal(unname(has(nmfkc.net.DOT(f, link.max = 1))["link"]), 1)
+  expect_equal(unname(has(nmfkc.net.DOT(f, link.min = 1))["link"]), 1)
+  expect_equal(unname(has(nmfkc.net.DOT(f, show.theta = FALSE))["link"]), 0)
+  expect_match(nmfkc.net.DOT(nmfkc.net.inference(f, d$Y)), "%***", fixed = TRUE)
+  ## a covariate that is hardly used has no edge
+  f1 <- f; f1$X.contrib[5] <- 0.001
+  v <- nmfkc.net.DOT(f1, view = "covariate", A.label = letters[1:5])
+  expect_match(v, 'A_5 [label="e", shape=box, style="filled,rounded,dashed"', fixed = TRUE)
+  expect_false(grepl("A_5 ->", v)); expect_true(grepl("A_4 ->", v))
+  ## fixed positions
+  p <- nmfkc.net.DOT(f, node.pos = cbind(1:40, 0), pos.scale = 2)
+  expect_match(p, 'xlabel="1", pos="2.00,0.00!"', fixed = TRUE)
+  expect_match(p, 'pos="17.00,0.00!"', fixed = TRUE)       # mean of nodes 1 to 16
+  expect_match(p, "layout=neato")
+  expect_error(nmfkc.net.DOT(f, node.pos = matrix(0, 3, 2)), "40 x 2")
+  expect_error(nmfkc.net.DOT(f, link.min = 2), "link.min")
+  expect_error(nmfkc.net.DOT(f, A.label = "a"), "A.label")
+  ## these options do not exist without A
+  expect_warning(nmfkc.net.DOT(nmfkc.net(d$Y, 2), view = "full"))
+  skip_if_not_installed("DiagrammeR")
+  expect_s3_class(DiagrammeR::grViz(b), "htmlwidget")
 })

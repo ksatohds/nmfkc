@@ -32,7 +32,8 @@ nmfkc.net.DOT(
 \code{Y.symmetric = "bi"} or \code{"tri"}, or the newer
 \code{\link{nmfkc.net}} with \code{type = "bi"} or \code{"tri"}.
 If inference results are present (from \code{\link{nmfkc.net.inference}}),
-C edges are decorated with significance stars.}
+C edges are decorated with significance stars.  For a fit with node
+covariates see Fits with node covariates.}
 
 \item{threshold}{Minimum coefficient value to display an edge.  It is read
 on the membership scale for X edges (\code{X.prob}, rows summing to one)
@@ -106,7 +107,10 @@ a raised \code{threshold} (e.g.\ 0.2--0.3) separate the groups best.}
 or \code{"hard"} (most probable basis color).}
 
 \item{...}{Display option \code{edge.fontsize}: font size of the edge
-labels (default 8).  Other names are ignored with a warning.}
+labels (default 8).  For a fit with node covariates also \code{view},
+\code{link.max}, \code{link.min}, \code{A.label}, \code{A.title},
+\code{node.pos} and \code{pos.scale} (see Fits with node covariates).
+Other names are ignored with a warning.}
 }
 \value{
 A character string of class \code{c("nmfkc.net.DOT", "nmfkc.DOT")}
@@ -126,6 +130,33 @@ The resulting diagram displays:
 from C matrix (for tri-symmetric models only).
 }
 }
+\section{Fits with node covariates}{
+
+For \eqn{Y \approx A^\top X C X^\top A} the links between the bases are drawn
+by their importance (\code{C.importance} of \code{\link{nmfkc.net}}): the
+width and the label give the loss of \eqn{R^2}, in percentage points, when the
+link is deleted, and the label of a basis gives that of the link within it.
+At most \code{link.max} (10) links are drawn, none below \code{link.min}
+(0.2) times the largest or below 0.005 percentage points; \code{threshold}
+applies to the memberships only.  With inference results, links whose adjusted
+p-value is \code{sig.level} or more are left out and the stars are those of
+the adjusted p-values.
+\itemize{
+\item \code{view}: \code{"node"} (default; bases and nodes, by
+\code{Z.prob}), \code{"covariate"} (covariates and bases, by
+\code{X.prob}), \code{"full"} (all three) or \code{"bundle"} (the bases
+and their links only).
+\item \code{A.label}, \code{A.title}: labels of the covariates, title of
+their cluster box.  A covariate from which less than 1 percent of the
+membership of its nodes comes (\code{X.contrib}) is drawn dashed and
+without edges.
+\item \code{node.pos}: an \eqn{N \times 2} matrix of positions (e.g. on a
+map) at which the nodes are fixed, drawn as dots with the labels outside;
+a basis is put at the mean position of its nodes.  \code{pos.scale} is the
+number of inches per unit; by default the longer side is 8 inches.
+}
+}
+
 \section{Lifecycle}{
 
 This function is \strong{experimental}. The interface may change in
@@ -144,6 +175,16 @@ Y <- matrix(c(0,1,1,0,0,0,
 res <- nmfkc.net(Y, rank = 2, type = "tri", nstart = 20)
 dot <- nmfkc.net.DOT(res)
 plot(dot)
+
+## node covariates: which classes form a basis, and how the bases are linked
+class <- rep(1:4, each = 5)
+A <- 1 * outer(1:4, class, "==")
+rownames(A) <- paste0("class", 1:4)
+set.seed(1)
+Y <- outer(class, class, function(a, b) ifelse((a > 2) == (b > 2), 3, 1))
+Y <- Y + matrix(runif(400), 20, 20); Y <- (Y + t(Y)) / 2
+fit <- nmfkc.net(Y, rank = 2, A = A, diag.exclude = TRUE)
+plot(nmfkc.net.DOT(fit, view = "covariate", threshold = 0.1))
 }
 
 }

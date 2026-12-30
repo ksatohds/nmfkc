@@ -15,7 +15,8 @@
 #'
 #' This is a wrapper around \code{\link{nmfkc.inference}} that automatically
 #' sets the covariate matrix to \eqn{A = X^\top}, which is the defining
-#' property of symmetric NMF.
+#' property of symmetric NMF.  A fit with node covariates (\code{A} of
+#' \code{\link{nmfkc.net}}) has its own inference, described below.
 #'
 #' @param object A fitted model returned by \code{nmfkc()} with
 #'   \code{Y.symmetric = "bi"} or \code{"tri"}, or the newer
@@ -24,11 +25,63 @@
 #' @param wild.bootstrap Logical; if TRUE (default), perform wild bootstrap
 #'   inference for the C matrix.
 #' @param ... Additional arguments passed to \code{nmfkc.inference()}
-#'   (e.g., \code{wild.B}, \code{wild.seed}, \code{C.p.side}).
+#'   (e.g., \code{wild.B}, \code{wild.seed}, \code{C.p.side}).  For a fit with
+#'   node covariates: \code{se}, \code{adjust}, \code{nsim}, \code{seed} and
+#'   \code{Y.weights} (see Fits with node covariates).
+#'
+#' @section Fits with node covariates:
+#' For \eqn{Y \approx A^\top X C X^\top A} the links \eqn{C_{qr}}
+#' (\eqn{q < r}) are tested against 0 (one-sided) with \eqn{X} \strong{taken as
+#' known}.  Given \eqn{X} the model is linear in \eqn{C}, and the test uses its
+#' least-squares estimate without the sign constraint, over the distinct
+#' observed pairs; it equals the fitted \eqn{C} when no entry of \eqn{C} is at
+#' zero.  There is no bootstrap; \code{wild.bootstrap} is not used.
+#'
+#' \strong{When the p-values can be used.}  \eqn{X} is usually estimated from
+#' the same \code{Y}, which the test ignores.
+#' \itemize{
+#'   \item \emph{Categories}: with a one-hot \code{A} and a hard \eqn{X} (one
+#'     basis per category; a matrix \code{X.init} with one positive entry per
+#'     row), a link that is absent (no ties at all) is estimated as exactly
+#'     0 when the partition is the true one, and is never declared present: its
+#'     row has \code{NA}, as for any link whose pairs are fitted without error.  If a category truly belongs to several bases, a hard
+#'     \eqn{X} gives false links, and \code{overlap} does not show it.
+#'   \item \emph{Overlapping memberships} (kernels, several attributes per
+#'     node, an \eqn{X} that is not hard): the p-values are descriptive only,
+#'     and a warning says so.  In simulations with a Gaussian kernel an absent
+#'     link was declared present at the 5 percent level in 25 to 38 percent of
+#'     the replicates, against 4 to 6 percent with the true \eqn{X}.
+#' }
+#' The standard errors do not include the estimation of \eqn{X} and are not meant
+#' for confidence intervals.  The size of a link is better read from
+#' \code{C.importance} (see \code{\link{nmfkc.net}}).
+#'
+#' \strong{Options} (through \code{...}):
+#' \itemize{
+#'   \item \code{se}: \code{"dyadic"} (default) allows for correlation between
+#'     pairs that share a node; \code{"dyadic2"} counts the own term of each pair
+#'     twice and is conservative; \code{"hc"} takes the pairs as independent and
+#'     rejects too often when they are not.
+#'   \item \code{adjust}: \code{"maxT"} (default; single step, from the joint
+#'     normal limit, with \code{nsim} = 1e5 draws and \code{seed} = 123),
+#'     \code{"holm"}, \code{"bonferroni"} or \code{"none"}, for the
+#'     links that have a p-value.
+#'   \item \code{Y.weights}: as in the fit.  Give it when the fit had pairs of
+#'     weight 0; pairs that are \code{NA} in \code{Y}, and the diagonal under
+#'     \code{diag.exclude}, are left out by themselves.
+#' }
 #'
 #' @return The object augmented with inference fields
 #'   (same as \code{nmfkc.inference}), with class
 #'   \code{c("nmfkc.net.inference", "nmfkc.inference", "nmf.inference", "nmfkc", "nmf")}.
+#'
+#'   For a fit with node covariates, \code{coefficients} has one row per link
+#'   (\code{Basis.row}, \code{Basis.col}, \code{Estimate}, \code{SE},
+#'   \code{z_value}, \code{p_value} and \code{p_adj}, adjusted for the number
+#'   of links tested), and the further fields are \code{C.ls} and \code{C.se}
+#'   (\eqn{Q \times Q}, diagonal included), \code{sigma2.used},
+#'   \code{se.type}, \code{p.adjust}, \code{n.pairs}, and \code{overlap}, the
+#'   mean over the nodes of one minus the largest share in \code{Z.prob}.
 #'
 #' @seealso \code{\link{nmfkc.inference}}, \code{\link{nmfkc.net.DOT}},
 #'   \code{\link{summary.nmfkc.net.inference}}
@@ -45,6 +98,19 @@
 #' res <- nmfkc.net(Y, rank = 2, type = "tri", nstart = 20)
 #' res_inf <- nmfkc.net.inference(res, Y)
 #' summary(res_inf)
+#'
+#' ## node covariates: 4 classes of 10 nodes; classes 1-2 and 3-4 form a basis
+#' class <- rep(1:4, each = 10)
+#' A <- 1 * outer(1:4, class, "==")
+#' rownames(A) <- paste0("class", 1:4)
+#' set.seed(1)
+#' m <- outer(class, class, function(a, b) ifelse((a > 2) == (b > 2), 3, 1))
+#' Y <- matrix(rpois(1600, m), 40); Y[lower.tri(Y)] <- t(Y)[lower.tri(Y)]
+#' fit <- nmfkc.net(Y, rank = 2, A = A, diag.exclude = TRUE, nstart = 5)
+#' hard <- 1 * outer(fit$X.cluster, 1:2, "==")     # one basis per class
+#' fit <- nmfkc.net(Y, rank = 2, A = A, diag.exclude = TRUE, X.init = hard,
+#'                  epsilon = 1e-8)
+#' summary(nmfkc.net.inference(fit, Y))
 #' }
 #'
 #' @section Lifecycle:
@@ -58,8 +124,7 @@ nmfkc.net.inference <- function(object, Y, wild.bootstrap = TRUE, ...) {
   if (is.null(object$X))
     stop("object must contain X matrix.")
   if (inherits(object, "nmfkc.net.cov"))
-    stop("nmfkc.net.inference() is not available for a fit with covariates (A).",
-         call. = FALSE)
+    return(.nmfkc.net.cov.inference(object, Y, list(...)))
 
   ## Key: A = t(X) for symmetric NMF (Y = X C X')
   A <- t(object$X)
@@ -117,6 +182,15 @@ nmfkc.net.inference <- function(object, Y, wild.bootstrap = TRUE, ...) {
 #' @seealso \code{\link{nmfkc.net.inference}}
 #' @export
 summary.nmfkc.net.inference <- function(object, ...) {
+  if (inherits(object, "nmfkc.net.cov")) {
+    ans <- summary.nmfkc.net(object)
+    ans[c("sigma2.used", "coefficients", "C.p.side", "se.type", "p.adjust",
+          "overlap", "n.pairs")] <-
+      object[c("sigma2.used", "coefficients", "C.p.side", "se.type", "p.adjust",
+               "overlap", "n.pairs")]
+    class(ans) <- c("summary.nmfkc.net.inference", "summary.nmfkc.net")
+    return(ans)
+  }
   ans <- summary.nmfkc(object, ...)
   ans$sigma2.used  <- object$sigma2.used
   ans$coefficients <- object$coefficients
@@ -160,6 +234,12 @@ print.summary.nmfkc.net.inference <- function(x,
     digits = max(3L, getOption("digits") - 3L),
     max.coef = 20, by = c("covariate", "basis"), ...) {
   by <- match.arg(by)
+
+  if (isTRUE(x$covariates)) {
+    print.summary.nmfkc.net(x, digits = digits)
+    .print.nmfkc.net.cov.inference(x, digits, max.coef, by)
+    return(invisible(x))
+  }
 
   # Print base summary
   print.summary.nmfkc(x, digits = digits, ...)
@@ -272,7 +352,8 @@ print.summary.nmfkc.net.inference <- function(x,
 #'   \code{Y.symmetric = "bi"} or \code{"tri"}, or the newer
 #'   \code{\link{nmfkc.net}} with \code{type = "bi"} or \code{"tri"}.
 #'   If inference results are present (from \code{\link{nmfkc.net.inference}}),
-#'   C edges are decorated with significance stars.
+#'   C edges are decorated with significance stars.  For a fit with node
+#'   covariates see Fits with node covariates.
 #' @param threshold Minimum coefficient value to display an edge.  It is read
 #'   on the membership scale for X edges (\code{X.prob}, rows summing to one)
 #'   and on \eqn{C} for the basis-to-basis edges, and it does two jobs at once,
@@ -327,7 +408,35 @@ print.summary.nmfkc.net.inference <- function(x,
 #' @param Y.cluster Coloring mode for outer nodes: \code{"soft"} (weighted mix)
 #'   or \code{"hard"} (most probable basis color).
 #' @param ... Display option \code{edge.fontsize}: font size of the edge
-#'   labels (default 8).  Other names are ignored with a warning.
+#'   labels (default 8).  For a fit with node covariates also \code{view},
+#'   \code{link.max}, \code{link.min}, \code{A.label}, \code{A.title},
+#'   \code{node.pos} and \code{pos.scale} (see Fits with node covariates).
+#'   Other names are ignored with a warning.
+#'
+#' @section Fits with node covariates:
+#' For \eqn{Y \approx A^\top X C X^\top A} the links between the bases are drawn
+#' by their importance (\code{C.importance} of \code{\link{nmfkc.net}}): the
+#' width and the label give the loss of \eqn{R^2}, in percentage points, when the
+#' link is deleted, and the label of a basis gives that of the link within it.
+#' At most \code{link.max} (10) links are drawn, none below \code{link.min}
+#' (0.2) times the largest or below 0.005 percentage points; \code{threshold}
+#' applies to the memberships only.  With inference results, links whose adjusted
+#' p-value is \code{sig.level} or more are left out and the stars are those of
+#' the adjusted p-values.
+#' \itemize{
+#'   \item \code{view}: \code{"node"} (default; bases and nodes, by
+#'     \code{Z.prob}), \code{"covariate"} (covariates and bases, by
+#'     \code{X.prob}), \code{"full"} (all three) or \code{"bundle"} (the bases
+#'     and their links only).
+#'   \item \code{A.label}, \code{A.title}: labels of the covariates, title of
+#'     their cluster box.  A covariate from which less than 1 percent of the
+#'     membership of its nodes comes (\code{X.contrib}) is drawn dashed and
+#'     without edges.
+#'   \item \code{node.pos}: an \eqn{N \times 2} matrix of positions (e.g. on a
+#'     map) at which the nodes are fixed, drawn as dots with the labels outside;
+#'     a basis is put at the mean position of its nodes.  \code{pos.scale} is the
+#'     number of inches per unit; by default the longer side is 8 inches.
+#' }
 #'
 #' @return A character string of class \code{c("nmfkc.net.DOT", "nmfkc.DOT")}
 #'   representing a valid Graphviz DOT script.
@@ -348,6 +457,16 @@ print.summary.nmfkc.net.inference <- function(x,
 #' res <- nmfkc.net(Y, rank = 2, type = "tri", nstart = 20)
 #' dot <- nmfkc.net.DOT(res)
 #' plot(dot)
+#'
+#' ## node covariates: which classes form a basis, and how the bases are linked
+#' class <- rep(1:4, each = 5)
+#' A <- 1 * outer(1:4, class, "==")
+#' rownames(A) <- paste0("class", 1:4)
+#' set.seed(1)
+#' Y <- outer(class, class, function(a, b) ifelse((a > 2) == (b > 2), 3, 1))
+#' Y <- Y + matrix(runif(400), 20, 20); Y <- (Y + t(Y)) / 2
+#' fit <- nmfkc.net(Y, rank = 2, A = A, diag.exclude = TRUE)
+#' plot(nmfkc.net.DOT(fit, view = "covariate", threshold = 0.1))
 #' }
 #'
 #' @section Lifecycle:
@@ -377,17 +496,24 @@ nmfkc.net.DOT <- function(
     Y.cluster       = c("soft", "hard"),
     ...
 ) {
-  if (inherits(result, "nmfkc.net.cov"))
-    stop("nmfkc.net.DOT() is not available for a fit with covariates (A).",
-         call. = FALSE)
-  edge_fs <- .nmfkc_dot_edge_fontsize(
-    .nmfkc_dot_dots(list(...), "edge.fontsize", "nmfkc.net.DOT")[["edge.fontsize", exact = TRUE]],
+  cov  <- inherits(result, "nmfkc.net.cov")
+  dots <- .nmfkc_dot_dots(
+    list(...),
+    c("edge.fontsize",
+      if (cov) c("view", "link.max", "link.min", "A.label", "A.title",
+                 "node.pos", "pos.scale")),
     "nmfkc.net.DOT")
+  edge_fs <- .nmfkc_dot_edge_fontsize(dots[["edge.fontsize", exact = TRUE]],
+                                      "nmfkc.net.DOT")
+  ## With node covariates the outer nodes are the rows of Z = A'X, and the
+  ## covariates (rows of X) are a layer of their own.
+  opt  <- if (cov) .nmfkc.net.cov.dot_options(dots, result)
+  view <- if (cov) opt$view else "node"
 
   ## ---------------------------------------------------------
   ## Extract matrices
   ## ---------------------------------------------------------
-  X <- result$X          # P x Q
+  X <- if (cov) result$Z else result$X   # P x Q
   C_mat <- result$C      # Q x Q
 
   if (is.null(X)) stop("result must contain X (basis matrix).")
@@ -430,6 +556,8 @@ nmfkc.net.DOT <- function(
   layout      <- match.arg(layout)
   Y.cluster   <- match.arg(Y.cluster)
   cluster.box <- match.arg(cluster.box)
+  ## fixed positions are honoured by neato (and fdp) only, and not inside a box
+  if (!is.null(opt$node.pos)) { layout <- "neato"; cluster.box <- "none" }
 
   cluster_style <- switch(cluster.box,
                           normal    = "rounded",
@@ -449,6 +577,25 @@ nmfkc.net.DOT <- function(
   X_labels <- if (!is.null(X.label)) X.label else colnames(X)
   if (is.null(Y_labels)) Y_labels <- as.character(seq_len(P))
   if (is.null(X_labels)) X_labels <- paste0("Basis", seq_len(Q))
+  posX <- rep("", Q); posY <- rep("", P)
+  if (cov) {
+    ## importance in percentage points; the link within a basis goes in its label
+    imp <- 100 * result$C.importance
+    if (isTRUE(show.theta))
+      X_labels <- paste0(X_labels, sprintf("\\nwithin %.2f%%", diag(imp)))
+    if (!is.null(opt$node.pos)) {
+      at <- function(xy) sprintf(', pos="%.2f,%.2f!"', xy[, 1], xy[, 2])
+      posY <- at(opt$node.pos)
+      own <- 1 * outer(result$Z.cluster, seq_len(Q), "==")
+      own[is.na(own)] <- 0
+      empty <- colSums(own) == 0
+      own[, empty] <- result$Z.prob[, empty]
+      posX <- at(crossprod(own, opt$node.pos) / pmax(colSums(own), 1e-16))
+      ## circles that hold their labels would cover a map: dots, labels outside
+      posY <- paste0(sprintf(', width=0.12, fixedsize=true, xlabel="%s"', Y_labels), posY)
+      Y_labels <- rep("", P)
+    }
+  }
 
   Y_ids <- .nmfkc_dot_sanitize_id(paste0("Y_", seq_len(P)))
   X_ids <- .nmfkc_dot_sanitize_id(paste0("X_", seq_len(Q)))
@@ -458,7 +605,9 @@ nmfkc.net.DOT <- function(
   ## New nmfkc.net objects carry $X.prob; legacy nmfkc(Y.symmetric=...)
   ## objects carry $B.prob (Q x P) which we transpose.
   ## ---------------------------------------------------------
-  if (!is.null(result$X.prob)) {
+  if (cov) {
+    H <- result$Z.prob
+  } else if (!is.null(result$X.prob)) {
     H <- result$X.prob
   } else if (!is.null(result$B.prob)) {
     H <- t(result$B.prob)
@@ -488,6 +637,7 @@ nmfkc.net.DOT <- function(
     used <- apply(H, 1L, function(row) any(row >= threshold, na.rm = TRUE))
     idx_N <- which(used)
   }
+  if (!view %in% c("node", "full")) idx_N <- integer(0)
 
   ## ---------------------------------------------------------
   ## Colors: basis nodes and outer nodes
@@ -498,7 +648,9 @@ nmfkc.net.DOT <- function(
   basis_rgb <- t(grDevices::col2rgb(X.color)) / 255  # Q x 3
 
   node_hex <- character(P)
-  if (Y.cluster == "soft") {
+  if (cov) {
+    node_hex <- .nmfkc.net.cov.dot_colors(H, X.color, basis_rgb, Y.cluster)
+  } else if (Y.cluster == "soft") {
     for (i in seq_len(P)) {
       w <- H[i, ]
       mixed <- as.vector(w %*% basis_rgb)
@@ -517,6 +669,8 @@ nmfkc.net.DOT <- function(
   scr <- .nmfkc_dot_header(graph_name = "NMF_NET", rankdir = rankdir)
   scr <- paste0(scr, '  layout=', layout, ';\n',
                 '  start=123;\n',
+                ## fixed nodes must stay where they are, others may be moved apart
+                if (cov) if (is.null(opt$node.pos)) '  overlap=false;\n' else '  splines=line;\n',
                 '  node [fontsize=8];\n')
 
   ## ---------------------------------------------------------
@@ -530,8 +684,8 @@ nmfkc.net.DOT <- function(
   }
   for (q in seq_len(Q)) {
     scr <- paste0(scr,
-      sprintf('  %s [label="%s", shape=ellipse, style="filled,rounded", fillcolor="%s"];\n',
-              X_ids[q], X_labels[q], X.color[q]))
+      sprintf('  %s [label="%s", shape=ellipse, style="filled,rounded", fillcolor="%s"%s];\n',
+              X_ids[q], X_labels[q], X.color[q], posX[q]))
   }
   if (!identical(cluster_style, "none")) {
     scr <- paste0(scr, '  }\n')
@@ -540,8 +694,12 @@ nmfkc.net.DOT <- function(
   ## ---------------------------------------------------------
   ## Outer node cluster
   ## ---------------------------------------------------------
+  if (view %in% c("covariate", "full"))
+    scr <- paste0(scr, .nmfkc.net.cov.dot_covariates(
+      result, opt, X.color, basis_rgb, Y.cluster, cluster_style, cluster_color))
+  node_box <- !identical(cluster_style, "none") && view %in% c("node", "full")
   scr <- paste0(scr, '\n  // Original network nodes\n')
-  if (!identical(cluster_style, "none")) {
+  if (node_box) {
     scr <- paste0(scr,
       sprintf('  subgraph cluster_Node{label="%s" style="%s" color="%s" penwidth=1.0;\n',
               Y.title, cluster_style, cluster_color))
@@ -549,15 +707,15 @@ nmfkc.net.DOT <- function(
   for (i in idx_N) {
     if (fill) {
       scr <- paste0(scr,
-        sprintf('  %s [label="%s", shape=circle, style="filled,rounded", fillcolor="%s", color=black, penwidth=0.5];\n',
-                Y_ids[i], Y_labels[i], node_hex[i]))
+        sprintf('  %s [label="%s", shape=circle, style="filled,rounded", fillcolor="%s", color=black, penwidth=0.5%s];\n',
+                Y_ids[i], Y_labels[i], node_hex[i], posY[i]))
     } else {
       scr <- paste0(scr,
-        sprintf('  %s [label="%s", shape=circle, style="rounded", color=black, penwidth=0.5];\n',
-                Y_ids[i], Y_labels[i]))
+        sprintf('  %s [label="%s", shape=circle, style="rounded", color=black, penwidth=0.5%s];\n',
+                Y_ids[i], Y_labels[i], posY[i]))
     }
   }
-  if (!identical(cluster_style, "none")) {
+  if (node_box) {
     scr <- paste0(scr, '  }\n')
   }
 
@@ -578,6 +736,14 @@ nmfkc.net.DOT <- function(
     '\n  // Membership edges: Basis -> Node (B.prob)\n',
     '  edge [color="gray0", fontcolor="gray0", style=solid];\n')
 
+  if (view %in% c("covariate", "full")) {
+    XP <- result$X.prob
+    for (k in which(result$X.contrib >= 0.01)) for (q in seq_len(Q))
+      if (XP[k, q] >= threshold)
+        scr <- paste0(scr, sprintf('  %s -> %s [label="%.2f", penwidth=%.2f];\n',
+                                   opt$A.id[k], X_ids[q], XP[k, q],
+                                   pw(XP[k, q], 1, weight_scale_xy)))
+  }
   if (max(H, na.rm = TRUE) > 0) {
     for (i in idx_N) {
       for (q in seq_len(Q)) {
@@ -585,9 +751,11 @@ nmfkc.net.DOT <- function(
         if (is.finite(val) && val >= threshold) {
           pen <- pw(val, 1, weight_scale_xy)
           lab <- sprintf("%.2f", val)
-          scr <- paste0(scr,
+          scr <- paste0(scr, if (is.null(opt$node.pos))
             sprintf('  %s -> %s [label="%s", penwidth=%.2f];\n',
-                    X_ids[q], Y_ids[i], lab, pen))
+                    X_ids[q], Y_ids[i], lab, pen)
+          else sprintf('  %s -> %s [penwidth=%.2f, color=gray70, dir=none];\n',
+                       X_ids[q], Y_ids[i], pen))
         }
       }
     }
@@ -616,7 +784,7 @@ nmfkc.net.DOT <- function(
       q <- match(cf[[row_col]][k], rlabs)
       r <- match(cf[[col_col]][k], clabs)
       if (!is.na(q) && !is.na(r) && !is.na(cf$p_value[k])) {
-        p <- cf$p_value[k]
+        p <- if (cov) cf$p_adj[k] else cf$p_value[k]
         C_pval[q, r] <- p
         if      (p < 0.001) C_stars[q, r] <- "***"
         else if (p < 0.01)  C_stars[q, r] <- "**"
@@ -624,7 +792,10 @@ nmfkc.net.DOT <- function(
       }
     }
     if (!is.null(sig.level)) {
-      C_show <- !is.na(C_pval) & C_pval < sig.level
+      C_show <- C_pval < sig.level
+      ## with covariates a link without a p-value is one without residual
+      ## variation, which its importance decides on
+      C_show[is.na(C_show)] <- cov
     }
   }
 
@@ -633,7 +804,25 @@ nmfkc.net.DOT <- function(
   ## When `signed = TRUE`: positive C rendered solid, negative C dashed.
   ## When `signed = FALSE` (default for non-signed): all edges dashed.
   ## ---------------------------------------------------------
-  if (isTRUE(show.theta) && Q >= 2) {
+  if (cov) {
+    if (isTRUE(show.theta) && Q >= 2) {
+      off <- which(upper.tri(imp), arr.ind = TRUE)
+      v <- imp[off]; top <- max(v, na.rm = TRUE)
+      draw <- which(is.finite(v) & v >= opt$link.min * top & v >= 0.005)
+      draw <- draw[order(-v[draw])][seq_len(min(length(draw), opt$link.max))]
+      if (!is.null(C_show)) draw <- draw[C_show[off[draw, , drop = FALSE]]]
+      scr <- paste0(scr,
+        '\n  // Links between bases: loss of R^2 (percentage points) without the link\n',
+        '  edge [color=black, fontcolor=black, style=dashed, dir=none];\n')
+      for (l in draw) {
+        q <- off[l, 1]; r <- off[l, 2]
+        scr <- paste0(scr, sprintf('  %s -> %s [label="%.2f%%%s", penwidth=%.2f, dir=none];\n',
+                                   X_ids[q], X_ids[r], v[l],
+                                   if (is.null(C_stars)) "" else C_stars[q, r],
+                                   pw(v[l], top, weight_scale_xx)))
+      }
+    }
+  } else if (isTRUE(show.theta) && Q >= 2) {
     default_style <- if (isTRUE(signed)) "solid" else "dashed"
     scr <- paste0(scr,
       '\n  // Inter-basis interaction edges (C, off-diagonal)\n',
@@ -979,7 +1168,9 @@ nmfkc.net.DOT <- function(
 #' }
 #' \code{\link{nmfkc.net.ecv}}, \code{\link{nmfkc.net.rank}} and
 #' \code{\link{nmfkc.net.consensus}} accept \code{A} as well.
-#' \code{\link{nmfkc.net.inference}} and \code{\link{nmfkc.net.DOT}} do not yet.
+#' \code{\link{nmfkc.net.DOT}} draws such a fit with its covariates, and
+#' \code{\link{nmfkc.net.inference}} tests the links; read there when its
+#' p-values can be used.
 #' @section Missing values:
 #' Code a missing entry of \code{Y} as \code{NA} (not as 0, which is an
 #' observed zero), or give it weight 0 in \code{Y.weights}; see
@@ -997,6 +1188,14 @@ nmfkc.net.DOT <- function(
 #'       \eqn{Z = A^\top X} (\eqn{N \times Q}), its row shares, and the basis
 #'       with the largest share (\code{NA} for a node whose covariates are all
 #'       zero).}
+#'     \item{\code{C.importance}}{Importance of the links (\eqn{Q \times Q}):
+#'       the loss of \eqn{R^2 = 1 - SSE/SST} over the distinct pairs
+#'       \eqn{i < j} when the term of \eqn{C_{qr}} is deleted from the fitted
+#'       values and nothing is refitted.  It describes this fit and is not a
+#'       test.}
+#'     \item{\code{X.contrib}}{For each covariate, the share of the membership
+#'       of the nodes having it that comes from it.  The rows of \code{X.prob}
+#'       add up to 1 even for a covariate that hardly contributes.}
 #'     \item{\code{r.squared.overall}}{\eqn{1 - SSE/SST} over the observed
 #'       entries, with \eqn{SST} about their mean -- the definition of
 #'       \code{r.squared.cv} in \code{\link{nmfkc.net.ecv}}.  (\code{r.squared}
@@ -1843,6 +2042,7 @@ summary.nmfkc.net <- function(object, ...) {
   )
   if (cov) {
     ans$covariates <- TRUE
+    ans$sigma <- object$sigma
     ans$r.squared.overall <- object$r.squared.overall
   }
   class(ans) <- "summary.nmfkc.net"

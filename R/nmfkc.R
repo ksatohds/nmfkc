@@ -5794,7 +5794,7 @@ nmfkc.inference <- function(object, Y, A = NULL,
   if (!inherits(object, "nmfkc")) stop("object must be of class 'nmfkc'")
   if (inherits(object, "nmfkc.net.cov"))
     stop("nmfkc.inference() is not available for a fit of nmfkc.net() with ",
-         "covariates (A).", call. = FALSE)
+         "covariates (A); use nmfkc.net.inference().", call. = FALSE)
 
   extra_args <- base::list(...)
   wild.B      <- if (!is.null(extra_args$wild.B))      extra_args$wild.B      else 500

@@ -17,12 +17,22 @@ nmfkc.net.inference(object, Y, wild.bootstrap = TRUE, ...)
 inference for the C matrix.}
 
 \item{...}{Additional arguments passed to \code{nmfkc.inference()}
-(e.g., \code{wild.B}, \code{wild.seed}, \code{C.p.side}).}
+(e.g., \code{wild.B}, \code{wild.seed}, \code{C.p.side}).  For a fit with
+node covariates: \code{se}, \code{adjust}, \code{nsim}, \code{seed} and
+\code{Y.weights} (see Fits with node covariates).}
 }
 \value{
 The object augmented with inference fields
 (same as \code{nmfkc.inference}), with class
 \code{c("nmfkc.net.inference", "nmfkc.inference", "nmf.inference", "nmfkc", "nmf")}.
+
+For a fit with node covariates, \code{coefficients} has one row per link
+(\code{Basis.row}, \code{Basis.col}, \code{Estimate}, \code{SE},
+\code{z_value}, \code{p_value} and \code{p_adj}, adjusted for the number
+of links tested), and the further fields are \code{C.ls} and \code{C.se}
+(\eqn{Q \times Q}, diagonal included), \code{sigma2.used},
+\code{se.type}, \code{p.adjust}, \code{n.pairs}, and \code{overlap}, the
+mean over the nodes of one minus the largest share in \code{Z.prob}.
 }
 \description{
 Performs statistical inference on the parameter matrix \eqn{C} of a
@@ -30,8 +40,53 @@ symmetric NMF model (\eqn{Y \approx XCX^\top}).
 
 This is a wrapper around \code{\link{nmfkc.inference}} that automatically
 sets the covariate matrix to \eqn{A = X^\top}, which is the defining
-property of symmetric NMF.
+property of symmetric NMF.  A fit with node covariates (\code{A} of
+\code{\link{nmfkc.net}}) has its own inference, described below.
 }
+\section{Fits with node covariates}{
+
+For \eqn{Y \approx A^\top X C X^\top A} the links \eqn{C_{qr}}
+(\eqn{q < r}) are tested against 0 (one-sided) with \eqn{X} \strong{taken as
+known}.  Given \eqn{X} the model is linear in \eqn{C}, and the test uses its
+least-squares estimate without the sign constraint, over the distinct
+observed pairs; it equals the fitted \eqn{C} when no entry of \eqn{C} is at
+zero.  There is no bootstrap; \code{wild.bootstrap} is not used.
+
+\strong{When the p-values can be used.}  \eqn{X} is usually estimated from
+the same \code{Y}, which the test ignores.
+\itemize{
+\item \emph{Categories}: with a one-hot \code{A} and a hard \eqn{X} (one
+basis per category; a matrix \code{X.init} with one positive entry per
+row), a link that is absent (no ties at all) is estimated as exactly
+0 when the partition is the true one, and is never declared present: its
+row has \code{NA}, as for any link whose pairs are fitted without error.  If a category truly belongs to several bases, a hard
+\eqn{X} gives false links, and \code{overlap} does not show it.
+\item \emph{Overlapping memberships} (kernels, several attributes per
+node, an \eqn{X} that is not hard): the p-values are descriptive only,
+and a warning says so.  In simulations with a Gaussian kernel an absent
+link was declared present at the 5 percent level in 25 to 38 percent of
+the replicates, against 4 to 6 percent with the true \eqn{X}.
+}
+The standard errors do not include the estimation of \eqn{X} and are not meant
+for confidence intervals.  The size of a link is better read from
+\code{C.importance} (see \code{\link{nmfkc.net}}).
+
+\strong{Options} (through \code{...}):
+\itemize{
+\item \code{se}: \code{"dyadic"} (default) allows for correlation between
+pairs that share a node; \code{"dyadic2"} counts the own term of each pair
+twice and is conservative; \code{"hc"} takes the pairs as independent and
+rejects too often when they are not.
+\item \code{adjust}: \code{"maxT"} (default; single step, from the joint
+normal limit, with \code{nsim} = 1e5 draws and \code{seed} = 123),
+\code{"holm"}, \code{"bonferroni"} or \code{"none"}, for the
+links that have a p-value.
+\item \code{Y.weights}: as in the fit.  Give it when the fit had pairs of
+weight 0; pairs that are \code{NA} in \code{Y}, and the diagonal under
+\code{diag.exclude}, are left out by themselves.
+}
+}
+
 \section{Lifecycle}{
 
 This function is \strong{experimental}. The interface may change in
@@ -50,6 +105,19 @@ Y <- matrix(c(0,1,1,0,0,0,
 res <- nmfkc.net(Y, rank = 2, type = "tri", nstart = 20)
 res_inf <- nmfkc.net.inference(res, Y)
 summary(res_inf)
+
+## node covariates: 4 classes of 10 nodes; classes 1-2 and 3-4 form a basis
+class <- rep(1:4, each = 10)
+A <- 1 * outer(1:4, class, "==")
+rownames(A) <- paste0("class", 1:4)
+set.seed(1)
+m <- outer(class, class, function(a, b) ifelse((a > 2) == (b > 2), 3, 1))
+Y <- matrix(rpois(1600, m), 40); Y[lower.tri(Y)] <- t(Y)[lower.tri(Y)]
+fit <- nmfkc.net(Y, rank = 2, A = A, diag.exclude = TRUE, nstart = 5)
+hard <- 1 * outer(fit$X.cluster, 1:2, "==")     # one basis per class
+fit <- nmfkc.net(Y, rank = 2, A = A, diag.exclude = TRUE, X.init = hard,
+                 epsilon = 1e-8)
+summary(nmfkc.net.inference(fit, Y))
 }
 
 }

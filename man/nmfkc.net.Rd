@@ -116,6 +116,14 @@ also carries
 \eqn{Z = A^\top X} (\eqn{N \times Q}), its row shares, and the basis
 with the largest share (\code{NA} for a node whose covariates are all
 zero).}
+\item{\code{C.importance}}{Importance of the links (\eqn{Q \times Q}):
+the loss of \eqn{R^2 = 1 - SSE/SST} over the distinct pairs
+\eqn{i < j} when the term of \eqn{C_{qr}} is deleted from the fitted
+values and nothing is refitted.  It describes this fit and is not a
+test.}
+\item{\code{X.contrib}}{For each covariate, the share of the membership
+of the nodes having it that comes from it.  The rows of \code{X.prob}
+add up to 1 even for a covariate that hardly contributes.}
 \item{\code{r.squared.overall}}{\eqn{1 - SSE/SST} over the observed
 entries, with \eqn{SST} about their mean -- the definition of
 \code{r.squared.cv} in \code{\link{nmfkc.net.ecv}}.  (\code{r.squared}
@@ -203,7 +211,9 @@ start is then fixed and \code{nstart} is not used.
 }
 \code{\link{nmfkc.net.ecv}}, \code{\link{nmfkc.net.rank}} and
 \code{\link{nmfkc.net.consensus}} accept \code{A} as well.
-\code{\link{nmfkc.net.inference}} and \code{\link{nmfkc.net.DOT}} do not yet.
+\code{\link{nmfkc.net.DOT}} draws such a fit with its covariates, and
+\code{\link{nmfkc.net.inference}} tests the links; read there when its
+p-values can be used.
 }
 
 \section{Missing values}{

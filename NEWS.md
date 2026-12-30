@@ -20,8 +20,18 @@ Anchor covariates are given by `X.anchor`.
 
 `predict(fit, newA = )` gives the links, or the memberships, of nodes that were
 not in the network. `nmfkc.net.ecv()`, `nmfkc.net.rank()` and
-`nmfkc.net.consensus()` accept `A` as well; `nmfkc.net.inference()` and
-`nmfkc.net.DOT()` do not yet and stop with an error.
+`nmfkc.net.consensus()` accept `A` as well.
+
+* The fit has `C.importance`, the loss of R^2 when a link is deleted, and
+  `X.contrib`, how much each covariate contributes to the memberships.
+* `nmfkc.net.DOT()` draws such a fit: nodes, covariates or both around the bases
+  (`view`), the links between the bases by their importance, and the nodes at
+  given positions if wanted (`node.pos`).
+* `nmfkc.net.inference()` tests the links with `X` taken as known: least squares
+  over the distinct observed pairs, standard errors that allow for correlation
+  between pairs sharing a node, and p-values adjusted for the number of links.
+  When the memberships of the nodes overlap, the p-values are only descriptive;
+  a warning says so, and the help page states when they can be used.
 
 ## `NA` in `Y` together with weights
 

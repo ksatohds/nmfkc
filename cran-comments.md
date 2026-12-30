@@ -1,6 +1,6 @@
 ## This is an update
 
-An update from v1.0.6 (currently on CRAN, published 2026-11-29) to v1.0.7.
+An update from v1.0.6 (currently on CRAN, published 2026-11-29) to v1.0.8.
 All changes are listed in NEWS.md.
 
 It corrects the standard errors and tests of `nmfkc.inference()` for fits that
@@ -46,16 +46,16 @@ their zeros), the inference of the fits without held zeros, and
 * win-builder, R-devel: PENDING (run before the submission)
 * win-builder, R-release: PENDING (run before the submission)
 * Ubuntu 26.04.1 LTS, R 4.6.1, `--as-cran` with
-  `_R_CHECK_CRAN_INCOMING_USE_ASPELL_=true`: Status OK, 336 s
+  `_R_CHECK_CRAN_INCOMING_USE_ASPELL_=true`: Status OK, 339 s
 * the same with `_R_CHECK_DEPENDS_ONLY_=true` (no Suggests, as CRAN's
-  noSuggests flavour): Status OK, 304 s
+  noSuggests flavour): Status OK, 305 s
 
 ## On the check time
 
 Unchanged since v0.9.6: only `tests/testthat/test-cran-smoke.R` and a few
 toy-sized tests run by default; the remaining blocks begin with
 `skip_unless_full()` and run when `NMFKC_FULL_TESTS` is set, which is what we
-run before every release (5423 assertions, no failures).
+run before every release (5497 assertions, no failures).
 
 ## Additional checks
 

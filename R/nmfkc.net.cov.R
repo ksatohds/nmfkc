@@ -355,6 +355,10 @@
   major <- function(M) {                          # NA for a row of zeros
     k <- apply(M, 1, which.max); k[rowSums(M) == 0] <- NA_integer_; k
   }
+  ## A row of X.prob adds up to 1 however small the row of X is, so keep how much
+  ## of the membership of the nodes having a covariate comes from it.
+  X.contrib <- rowSums(A) * rowSums(X) / (as.vector((A > 0) %*% rowSums(Z)) + small)
+  names(X.contrib) <- rownames(A)
   result <- list(
     call = cl,
     X = X, C = C, Cp = NULL, Cn = NULL,
@@ -363,9 +367,11 @@
     ## covariates a is predicted by a'X B.
     B = B,
     X.prob = share(X), X.cluster = major(X),       # covariates
+    X.contrib = X.contrib,
     Z = Z, Z.prob = share(Z), Z.cluster = major(Z),  # nodes
     rank = Q, dims = c(N = N, K = K),
     type = "tri",
+    C.importance = .nmfkc.net.cov.importance(Y, Z, C, obs),
     objfunc = objfunc, objfunc.iter = best$objfunc.iter,
     r.squared = r2$r.squared,
     r.squared.uncentered = r2$r.squared.uncentered,
@@ -387,6 +393,40 @@
   if (diag.exclude) result$diag.exclude <- TRUE
   class(result) <- c("nmfkc.net.cov", "nmfkc.net.tri", "nmfkc.net", "nmfkc", "nmf")
   result
+}
+
+
+## Importance of each link: the loss of R^2 over the distinct pairs i < j when
+## the term of C[q, r] is deleted from the fitted values and nothing is refitted.
+## With e the residuals and T = C[q, r] (z_q z_r' + z_r z_q') (C[q, q] z_q z_q'
+## for q = r), it is (2 sum e T + sum T^2) / SST.  The sums over i < j are half
+## of those over i != j, so only N x Q products are needed, not the pairs.
+## Y has 0 where obs is FALSE; obs = NULL when every entry is observed.
+.nmfkc.net.cov.importance <- function(Y, Z, C, obs = NULL) {
+  N <- nrow(Z); Q <- ncol(Z)
+  off <- if (is.null(obs)) matrix(TRUE, N, N) else obs
+  diag(off) <- FALSE
+  y <- Y[off]
+  sst <- sum((y - mean(y))^2) / 2
+  E <- (Y - Z %*% tcrossprod(C, Z)) * off
+  ## sum over j != i of o_ij M[j, ]
+  Osum <- if (sum(off) == N * (N - 1)) function(M) rep(colSums(M), each = N) - M
+          else function(M) off %*% M
+  eT <- crossprod(Z, E %*% Z)
+  Z2 <- Z^2
+  TT <- crossprod(Z2, Osum(Z2))
+  diag(eT) <- diag(eT) / 2; diag(TT) <- diag(TT) / 2
+  if (Q > 1L) {
+    pr <- which(upper.tri(C), arr.ind = TRUE)
+    W <- Z[, pr[, 1], drop = FALSE] * Z[, pr[, 2], drop = FALSE]
+    w <- colSums(W * Osum(W))
+    TT[pr] <- TT[pr] + w
+    TT[pr[, 2:1, drop = FALSE]] <- TT[pr]
+  }
+  out <- (2 * C * eT + C^2 * TT) / if (sst > 0) sst else NA_real_
+  out <- (out + t(out)) / 2
+  dimnames(out) <- dimnames(C)
+  out
 }
 
 
@@ -466,4 +506,274 @@ predict.nmfkc.net.cov <- function(object, newA = NULL, newA2 = NULL,
   if (type == "membership") return(Z1 / (rowSums(Z1) + 1e-16))
   if (is.null(newA2)) return(Z1 %*% object$B)
   Z1 %*% object$C %*% t(score(newA2, "newA2"))
+}
+
+
+## Inference on C for a fit with covariates (dispatched by nmfkc.net.inference()).
+##
+## X is taken as given.  y_ij = sum_{q <= r} C[q, r] d_qr(i, j) + e_ij with
+## d_qr(i, j) = h (z_iq z_jr + z_ir z_jq), h = 1 for q < r and 1/2 for q = r, is
+## then a linear model over the distinct observed pairs i <= j.  Its least
+## squares without the sign constraint has the criterion of the fit (a pair
+## i < j counts twice as much as a self-link), so the estimate is the fitted C
+## when no entry of C is at zero.  A test built on the non-negative estimate
+## would not be centred when another entry sits at zero.
+##
+## With M(O) = W' O W, W the N x Q(Q+1)/2 matrix of the products z_a z_b, the
+## crossproduct of the design weighted by a symmetric O is
+##   h_qr h_st (M[qs, rt] + M[qt, rs]),
+## so the N(N-1)/2 x Q(Q+1)/2 design is never formed.
+##
+## Variances (e = residuals, u_p = e_p d_p, S_i = sum of u_p over the pairs that
+## contain node i): "hc" sum_p u_p u_p'; "dyadic" S'S - sum_{i<j} u_p u_p', which
+## allows for correlation between pairs that share a node, its negative
+## eigenvalues set to 0; "dyadic2" S'S.  The last two are times N / (N - 1).
+.nmfkc.net.cov.inference <- function(object, Y, ex) {
+  bad <- function(...) stop("nmfkc.net.inference(): ", ..., call. = FALSE)
+  known <- c("se", "adjust", "nsim", "seed", "Y.weights")
+  skip <- setdiff(names(ex), known)
+  if (length(ex) && (is.null(names(ex)) || any(!nzchar(names(ex)))))
+    bad("options passed through ... must be named.")
+  if (length(skip))
+    warning("nmfkc.net.inference(): ignored for a fit with covariates (A): ",
+            paste(skip, collapse = ", "), ".", call. = FALSE)
+  pick <- function(x, choices) if (is.null(x)) choices[1L] else match.arg(x, choices)
+  se     <- pick(ex$se, c("dyadic", "dyadic2", "hc"))
+  adjust <- pick(ex$adjust, c("maxT", "holm", "bonferroni", "none"))
+  nsim   <- if (is.null(ex$nsim)) 1e5 else ex$nsim
+  seed   <- if (is.null(ex$seed)) 123 else ex$seed
+
+  Z <- unname(object$Z); N <- nrow(Z); Q <- ncol(Z)
+  lab <- rownames(object$C)
+
+  ## ---- observed pairs, as in nmfkc.net() ----
+  Y <- unname(as.matrix(Y)); storage.mode(Y) <- "double"
+  if (!identical(dim(Y), c(N, N))) bad("Y must be the ", N, " x ", N, " matrix of the fit.")
+  Y <- (Y + t(Y)) / 2
+  O <- !is.na(Y)
+  if (!is.null(ex$Y.weights)) {
+    W <- unname(as.matrix(ex$Y.weights)); storage.mode(W) <- "double"
+    if (!identical(dim(W), c(N, N))) bad("Y.weights must be N x N.")
+    W <- (W + t(W)) / 2
+    O <- O & !is.na(W) & W > 0
+  }
+  if (isTRUE(object$diag.exclude)) diag(O) <- FALSE
+  Y[!O] <- 0
+  O <- O + 0
+  obj <- sum(O * (Y - Z %*% tcrossprod(unname(object$C), Z))^2)
+  if (abs(obj - object$objfunc) > 1e-6 * max(sum(Y^2), 1e-300))
+    warning("nmfkc.net.inference(): Y is not the matrix that was fitted (its missing ",
+            "entries included; give Y.weights if the fit had them). X is taken as given.",
+            call. = FALSE)
+
+  ## ---- least squares for C given X ----
+  pr <- which(upper.tri(diag(Q), diag = TRUE), arr.ind = TRUE)
+  q <- pr[, 1]; r <- pr[, 2]; L <- length(q)
+  h <- ifelse(q == r, 0.5, 1)
+  id <- matrix(0L, Q, Q); id[pr] <- seq_len(L); id[pr[, 2:1, drop = FALSE]] <- seq_len(L)
+  Wz <- Z[, q, drop = FALSE] * Z[, r, drop = FALSE]
+  gram <- function(O) {
+    M <- crossprod(Wz, O %*% Wz)
+    outer(seq_len(L), seq_len(L), function(a, b)
+      h[a] * h[b] * (M[cbind(id[cbind(q[a], q[b])], id[cbind(r[a], r[b])])] +
+                     M[cbind(id[cbind(q[a], r[b])], id[cbind(r[a], q[b])])]))
+  }
+  G <- gram(O)
+  keep <- diag(G) > 0                       # FALSE for an empty basis
+  if (!any(keep)) bad("no observed pair depends on C.")
+  d <- 1 / sqrt(diag(G)[keep])
+  Gs <- G[keep, keep, drop = FALSE] * outer(d, d)
+  ev <- eigen(Gs, symmetric = TRUE, only.values = TRUE)$values
+  if (min(ev) < 1e-10 * max(ev))
+    bad("C is not determined given X (the memberships of the nodes are collinear, ",
+        "or too few pairs are observed). Use a smaller rank.")
+  B <- solve(Gs) * outer(d, d)
+  g <- (h * crossprod(Z, Y %*% Z)[pr])[keep]
+  th <- numeric(L); th[keep] <- as.vector(B %*% g)
+  Cls <- matrix(0, Q, Q); Cls[pr] <- th; Cls[pr[, 2:1, drop = FALSE]] <- th
+  E <- O * (Y - Z %*% tcrossprod(Cls, Z))
+
+  ## ---- variance ----
+  e0 <- diag(E); E0 <- E; diag(E0) <- 0
+  U <- gram(E0^2)[keep, keep, drop = FALSE]                    # pairs i < j
+  if (se == "hc") {
+    D0 <- e0 * Wz
+    meat <- U + (crossprod(D0) * outer(h, h))[keep, keep, drop = FALSE]
+    size <- norm(meat, "F")
+  } else {
+    EZ <- E %*% Z
+    Si <- (Z[, q, drop = FALSE] * EZ[, r, drop = FALSE] +
+           Z[, r, drop = FALSE] * EZ[, q, drop = FALSE] - e0 * Wz) *
+          rep(h, each = N)
+    meat <- crossprod(Si[, keep, drop = FALSE])
+    size <- norm(meat, "F")
+    if (se == "dyadic") {
+      ei <- eigen(meat - U, symmetric = TRUE)
+      meat <- ei$vectors %*% (pmax(ei$values, 0) * t(ei$vectors))
+    }
+    meat <- meat * N / (N - 1)
+  }
+  V <- matrix(NA_real_, L, L)
+  V[keep, keep] <- B %*% meat %*% B
+  s <- sqrt(pmax(diag(V), 0))
+  ## No standard error where the variance is 0 up to the rounding of the matrix
+  ## products: z would be 0/0 for an absent link between bases that do not
+  ## overlap (estimate 0, no residual), and x/0 for a link whose pairs are all
+  ## equal.  The rounding of the eigenvalue step differs between BLAS versions
+  ## (Windows gives 0, OpenBLAS a variance of 3e-18 in the same example).
+  s[keep][diag(V)[keep] <= 10 * L * .Machine$double.eps * size * rowSums(B^2)] <- NA_real_
+  s[!is.na(s) & s <= 1e-12 * max(abs(th))] <- NA_real_
+  th[!keep] <- NA_real_
+  z <- th / s
+  p <- stats::pnorm(z, lower.tail = FALSE)
+
+  ## ---- links between bases: multiple comparisons ----
+  bt <- which(q < r); ok <- bt[!is.na(z[bt])]
+  p.adj <- rep(NA_real_, L)
+  if (length(ok) && adjust == "maxT") {
+    ## single step: largest z under the normal limit with the correlation of the
+    ## estimates.  Sorted by z, so the draws do not depend on the basis numbers.
+    ok <- ok[order(-z[ok], q[ok], r[ok])]
+    R <- stats::cov2cor(V[ok, ok, drop = FALSE])
+    .rng <- .nmfkc.rng.save(seed)
+    on.exit(.nmfkc.rng.restore(.rng), add = TRUE)
+    if (!is.null(seed)) set.seed(seed)
+    ## R is singular when eigenvalues were set to 0; the ridge keeps the root, and
+    ## with it the draws, from depending on rounding.
+    root <- t(chol(R + diag(1e-8, length(ok))))
+    big <- tcrossprod(matrix(stats::rnorm(nsim * length(ok)), nsim), root)
+    big <- sort(do.call(pmax, as.data.frame(big)))
+    p.adj[ok] <- (1 + nsim - findInterval(z[ok], big, left.open = TRUE)) / (1 + nsim)
+  } else if (length(ok)) {
+    p.adj[ok] <- stats::p.adjust(p[ok], adjust)
+  }
+
+  sym <- function(v) {
+    M <- matrix(NA_real_, Q, Q, dimnames = list(lab, lab))
+    M[pr] <- v; M[pr[, 2:1, drop = FALSE]] <- v; M
+  }
+  P <- object$Z.prob[rowSums(Z) > 0, , drop = FALSE]
+  overlap <- mean(1 - apply(P, 1, max))
+  ## In simulations a blurred A with an overlap of 0.016 already raised the size
+  ## of the 5 percent test to up to 0.1.
+  if (overlap > 0.01)
+    warning(sprintf(paste0("nmfkc.net.inference(): the memberships of the nodes overlap ",
+                           "(mean of 1 - largest share: %.3f), so the p-values are only ",
+                           "descriptive; see ?nmfkc.net.inference."), overlap), call. = FALSE)
+
+  n.pairs <- sum(O[upper.tri(O, diag = TRUE)])
+  object$C.ls <- sym(th)
+  object$C.se <- sym(s)
+  object$coefficients <- data.frame(
+    Basis.row = lab[q[bt]], Basis.col = lab[r[bt]], Estimate = th[bt], SE = s[bt],
+    z_value = z[bt], p_value = p[bt], p_adj = p.adj[bt], stringsAsFactors = FALSE)
+  object$sigma2.used <- sum(E[upper.tri(E, diag = TRUE)]^2) / (n.pairs - sum(keep))
+  object$C.p.side <- "one.sided"
+  object$se.type <- se
+  object$p.adjust <- adjust
+  object$overlap <- overlap
+  object$n.pairs <- n.pairs
+  class(object) <- c("nmfkc.net.inference", "nmfkc.net.cov", "nmfkc.net.tri", "nmfkc.net",
+                     "nmfkc.inference", "nmf.inference", "nmfkc", "nmf")
+  object
+}
+
+
+## Coefficient table of summary.nmfkc.net.inference() for a fit with covariates.
+.print.nmfkc.net.cov.inference <- function(x, digits, max.coef, by) {
+  cat("Inference on the links between bases (X taken as known):\n")
+  cat("  Observed pairs:  ", x$n.pairs, "\n")
+  cat("  sigma^2:         ", format(x$sigma2.used, digits = digits), "\n")
+  cat("  Standard errors: ",
+      switch(x$se.type,
+             dyadic  = "dyadic (pairs sharing a node may be correlated)",
+             dyadic2 = "dyadic, conservative version",
+             hc      = "pairs independent"), "\n")
+  cat(sprintf("  Node overlap:     %.3f%s\n", x$overlap,
+              if (x$overlap > 0.01) "  (p-values are descriptive only)" else ""))
+  cf <- x$coefficients
+  if (is.null(cf) || !nrow(cf)) { cat("\n"); return(invisible(NULL)) }
+  n.all <- nrow(cf)
+  cf <- cf[.coef.order.by(cf, by), , drop = FALSE]
+  cf <- cf[.coef.show.idx(cf, max.coef)$idx, , drop = FALSE]
+  if (nrow(cf) < n.all)
+    cat(sprintf("\n(showing %d of %d links; use x$coefficients for all)\n",
+                nrow(cf), n.all))
+  pval <- function(p) ifelse(p < 2.2e-16, "<2e-16", formatC(p, format = "g", digits = 3))
+  tab <- data.frame(
+    Estimate = formatC(cf$Estimate, format = "f", digits = 3),
+    SE = formatC(cf$SE, format = "f", digits = 3),
+    z = formatC(cf$z_value, format = "f", digits = 2),
+    p = pval(cf$p_value), a = pval(cf$p_adj),
+    s = as.character(stats::symnum(cf$p_adj, corr = FALSE, na = "",
+          cutpoints = c(0, 0.001, 0.01, 0.05, 0.1, 1),
+          symbols = c("***", "**", "*", ".", " "))),
+    row.names = paste0(cf$Basis.row, ":", cf$Basis.col), stringsAsFactors = FALSE)
+  names(tab) <- c("Estimate", "Std. Error", "z value", "Pr(>z)", "adjusted", "")
+  cat("\nLinks (C, off-diagonal):\n")
+  print(tab)
+  cat("---\n")
+  cat("Signif. codes (adjusted p):  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1\n")
+  cat("Adjustment for", sum(!is.na(x$coefficients$p_adj)), "links:", x$p.adjust, "\n\n")
+  invisible(NULL)
+}
+
+
+## Options of nmfkc.net.DOT() that exist only for a fit with covariates.
+.nmfkc.net.cov.dot_options <- function(dots, object) {
+  bad <- function(...) stop("nmfkc.net.DOT(): ", ..., call. = FALSE)
+  get <- function(name, default) {
+    v <- dots[[name, exact = TRUE]]
+    if (is.null(v)) default else v
+  }
+  K <- nrow(object$X); N <- nrow(object$Z)
+  one <- function(v, name, hi = Inf) {
+    if (!is.numeric(v) || length(v) != 1L || is.na(v) || v < 0 || v > hi)
+      bad(name, " must be a single number", if (is.finite(hi)) paste0(" from 0 to ", hi), ".")
+    v
+  }
+  out <- list(
+    view = match.arg(get("view", "node"), c("node", "covariate", "full", "bundle")),
+    link.max = one(get("link.max", 10), "link.max"),
+    link.min = one(get("link.min", 0.2), "link.min", 1),
+    A.label = get("A.label", if (is.null(rownames(object$X))) paste0("A", seq_len(K))
+                             else rownames(object$X)),
+    A.title = get("A.title", "Covariates (A)"),
+    A.id = paste0("A_", seq_len(K)))
+  if (length(out$A.label) != K) bad("A.label must have one label per covariate (", K, ").")
+  pos <- get("node.pos", NULL)
+  if (!is.null(pos)) {
+    pos <- unname(as.matrix(pos))
+    if (!is.numeric(pos) || !identical(dim(pos), c(N, 2L)) || !all(is.finite(pos)))
+      bad("node.pos must be a numeric ", N, " x 2 matrix without missing values.")
+    ext <- max(apply(pos, 2, function(v) diff(range(v))))
+    out$node.pos <- pos * get("pos.scale", if (ext > 0) 8 / ext else 1)
+  }
+  out
+}
+
+## Colours of nodes or covariates from their shares H (rows): mixed or largest.
+.nmfkc.net.cov.dot_colors <- function(H, X.color, basis_rgb, cluster) {
+  col <- if (cluster == "soft") {
+    m <- pmin(pmax(H %*% basis_rgb, 0), 1)
+    grDevices::rgb(m[, 1], m[, 2], m[, 3])
+  } else X.color[apply(H, 1, which.max)]
+  col[rowSums(H) == 0] <- "gray90"
+  col
+}
+
+## The covariate layer of nmfkc.net.DOT().
+.nmfkc.net.cov.dot_covariates <- function(object, opt, X.color, basis_rgb, cluster,
+                                          box_style, box_color) {
+  col  <- .nmfkc.net.cov.dot_colors(object$X.prob, X.color, basis_rgb, cluster)
+  used <- object$X.contrib >= 0.01
+  boxed <- !identical(box_style, "none")
+  paste0("\n  // Covariates (rows of A)\n",
+         if (boxed) sprintf('  subgraph cluster_Covariate{label="%s" style="%s" color="%s" penwidth=1.0;\n',
+                            opt$A.title, box_style, box_color),
+         paste0(sprintf('  %s [label="%s", shape=box, style="%s", fillcolor="%s", penwidth=0.5];\n',
+                        opt$A.id, opt$A.label,
+                        ifelse(used, "filled,rounded", "filled,rounded,dashed"),
+                        ifelse(used, col, "gray90")), collapse = ""),
+         if (boxed) "  }\n")
 }
