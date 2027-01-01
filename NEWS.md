@@ -16,7 +16,8 @@ kernel covariates, `type = "kernel"`), an inverse error covariance `L` and the
 directions `L X`. `nmf.sir.contrast(fit, y1, y2)` gives the change of the mean
 between two response values and the linear combination of the predictors that
 detects it. `rank = NULL` chooses the number of components, and the diagnostics
-warn when single components should not be read.
+warn when single components should not be read. The background is estimated, or
+given by `background`.
 
 If the background check fails, the background is determined by linear
 programming with `simplex()` of the package `boot`. `boot` (recommended) and

@@ -120,6 +120,57 @@ test_that("the linear programs for the background are solved", {
   expect_true(is.na(r$diagnostics$background.lp))
 })
 
+test_that("nmf.sir(): the background can be given", {
+  skip_unless_full()
+  d <- .sir_data()
+  strip <- function(f) { f$call <- f$background.type <- f$nmfkc <- NULL
+                         f$diagnostics$background.rho <- NULL; f }
+  f0 <- nmf.sir(d$Y, d$y, rank = 2, nstart = 5)
+  expect_equal(f0$background.type, "slices")
+  expect_equal(f0$diagnostics$background.above, 0)
+  ## the estimated background given back: the same fit
+  f1 <- nmf.sir(d$Y, d$y, rank = 2, nstart = 5, background = f0$background)
+  expect_equal(f1$background.type, "given")
+  f0r <- strip(f0); f1r <- strip(f1)
+  f0r$diagnostics[c("rank.tail", "rank.threshold")] <- NULL      # another background there
+  f1r$diagnostics[c("rank.tail", "rank.threshold")] <- NULL
+  expect_equal(f1r, f0r)
+  ## the true one, as a number and as a vector
+  f2 <- nmf.sir(d$Y, d$y, nstart = 5, background = 5)
+  expect_equal(f2$rank, 2)
+  expect_equal(unname(f2$background), rep(5, 8))
+  o <- if (f2$X[1, 1] > f2$X[1, 2]) 1:2 else 2:1
+  expect_lt(max(abs(f2$X[, o] - d$X)), 0.03)
+  expect_equal(nmf.sir(d$Y, d$y, nstart = 5, background = rep(5, 8))[c("X", "C", "rank")],
+               f2[c("X", "C", "rank")])
+  expect_output(print(f2), "background: given")
+  ## none: it becomes a component; no search for another one, no warning about it
+  w <- testthat::capture_warnings(f3 <- nmf.sir(d$Y, d$y, nstart = 20, background = 0))
+  expect_false(any(grepl("background", w)))
+  expect_equal(f3$rank, 3)
+  expect_true(all(f3$background == 0))
+  expect_false(f3$diagnostics$background.lp)
+  expect_gt(f3$diagnostics$background.check, 0.5)
+  ## the contrast hardly changes
+  a <- nmf.sir.contrast(f0, 0.5, 0.9, Y = d$Y); b <- nmf.sir.contrast(f3, 0.5, 0.9, Y = d$Y)
+  expect_lt(max(abs(a$change - b$change)), 0.5)
+  expect_gt(cor(a$score, b$score), 0.99)
+  ## too high
+  expect_warning(f4 <- nmf.sir(d$Y, d$y, rank = 2, nstart = 5, background = 7), "above")
+  expect_gt(f4$diagnostics$background.above, 0.5)
+  ## variables that are not used may be NA, others not
+  Y1 <- rbind(d$Y, const = 1)
+  f5 <- nmf.sir(Y1, d$y, rank = 2, nstart = 5, background = c(rep(5, 8), NA))
+  expect_equal(f5$X[1:8, ], nmf.sir(d$Y, d$y, rank = 2, nstart = 5, background = 5)$X)
+  expect_error(nmf.sir(d$Y, d$y, rank = 2, background = c(NA, rep(5, 7))), "missing")
+  expect_error(nmf.sir(d$Y, d$y, rank = 2, background = -1), "non-negative")
+  expect_error(nmf.sir(d$Y, d$y, rank = 2, background = 1:3), "nrow\\(Y\\)")
+  expect_error(nmf.sir(d$Y, d$y, rank = 2, background = "0"), "non-negative")
+  ## kernel
+  k <- nmf.sir(d$Y, d$y, rank = 2, type = "kernel", nstart = 3, background = 5)
+  expect_equal(unname(k$background), rep(5, 8))
+})
+
 test_that("nmf.sir.contrast() gives the change X h and the direction L X h", {
   skip_unless_full()
   d <- .sir_data()

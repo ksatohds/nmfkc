@@ -32,7 +32,7 @@
 #'     error covariance only.
 #'   \item \emph{Background.}  \eqn{g_p} is a weighted mean of the smallest
 #'     slice means of variable \eqn{p}: three of them, and more as long as they
-#'     do not differ significantly.
+#'     do not differ significantly.  It can also be given (\code{background}).
 #'   \item \emph{Factorization.}  With the slice means \eqn{M} and the slice
 #'     proportions \eqn{\pi}, \code{\link{nmfkc}} fits
 #'     \eqn{(M - g 1^\top)_+ D_\pi^{1/2} \approx X C D_\pi^{1/2}} from
@@ -76,6 +76,14 @@
 #' @param type \code{"slice"} (default): the amounts are estimated in the slices.
 #'   \code{"kernel"}: after the background has been fixed by the slice fit, the
 #'   factorization is repeated with Gaussian-kernel covariates of \eqn{y}.
+#' @param background \code{NULL} (default): estimated, see Details.  Otherwise the
+#'   background itself, for instance a blank measurement: one non-negative number
+#'   for all variables (\code{0} for none) or a vector with one value for each row
+#'   of \code{Y}.  It is then kept as it is, also for the choice of the rank.
+#'   \code{NA} is allowed for variables that are not used, so that the
+#'   \code{background} of another fit can be given.  A background that is too low
+#'   shows up in the components or as a further one; the contrasts of
+#'   \code{\link{nmf.sir.contrast}} depend on it much less than the components do.
 #' @param nslice Number of slices \eqn{H}.
 #' @param nstart Number of random starts of the factorization.
 #' @param seed Seed for the random numbers (see Details).
@@ -90,8 +98,10 @@
 #'     \item{\code{X}}{Components (\eqn{P \times Q}), columns sum to one;
 #'       rows of variables that were not selected are zero.}
 #'     \item{\code{C}}{Amounts in the slices (\eqn{Q \times H}).}
-#'     \item{\code{background}}{Background \eqn{g} (length \eqn{P}; \code{NA}
-#'       for variables that are not used).}
+#'     \item{\code{background}, \code{background.type}}{Background \eqn{g}
+#'       (length \eqn{P}; \code{NA} for variables that are not used), and
+#'       whether it is the mean of the smallest slice means (\code{"slices"}),
+#'       from linear programming (\code{"lp"}) or \code{"given"}.}
 #'     \item{\code{L}}{Inverse error covariance (\eqn{P \times P}; zero for
 #'       variables that are not used).}
 #'     \item{\code{direction}, \code{score}}{\eqn{L X} (\eqn{P \times Q}) and
@@ -150,13 +160,18 @@
 #'     component.  A width above 0.1 gives a warning.}
 #'   \item{\code{background.check}}{Share of the selected variables for which the
 #'     fitted components do not vanish in the background slices (mean
-#'     contribution above two standard errors).  0.15 or more gives a warning.}
+#'     contribution above two standard errors).  0.15 or more gives a warning,
+#'     except for a given background, for which it says that the background is
+#'     lower than the smallest slice means.}
+#'   \item{\code{background.above}}{Share of the selected variables whose
+#'     background is more than two standard errors above the mean of the smallest
+#'     slice means.  0.15 or more gives a warning.}
 #'   \item{\code{background.lp}}{Whether the background was determined by linear
 #'     programming; \code{NA} if it should have been but the program was not
 #'     solved.}
 #'   \item{\code{background.rho}}{Smallest number of standard errors by which the
 #'     background must be raised to be compatible with the space of the slice
-#'     means (\code{NA} if the program was not solved).}
+#'     means (\code{NA} if the program was not solved or the background is given).}
 #'   \item{\code{background.nslice}, \code{n.retained}}{Number of slices averaged
 #'     in the background of each variable that is used, and number of variables
 #'     retained in each round.}
@@ -215,7 +230,7 @@
 #'
 #' @export
 nmf.sir <- function(Y, y, rank = NULL, type = c("slice", "kernel"),
-                    nslice = 10, nstart = 40, seed = 123,
+                    background = NULL, nslice = 10, nstart = 40, seed = 123,
                     verbose = FALSE, ...) {
   cl <- match.call()
   type <- match.arg(type)
@@ -229,6 +244,13 @@ nmf.sir <- function(Y, y, rank = NULL, type = c("slice", "kernel"),
   y <- as.numeric(y)
   if (!is.null(rank) && (length(rank) != 1L || !isTRUE(rank >= 2) || rank != round(rank)))
     stop("rank must be an integer, at least 2, or NULL")
+  given <- !is.null(background)
+  if (given) {
+    if (!is.numeric(background) || !length(background) %in% c(1L, nrow(Y)) ||
+        any(background < 0, na.rm = TRUE))
+      stop("background must be NULL, a non-negative number, or a non-negative vector of length nrow(Y)")
+    background <- rep_len(as.numeric(background), nrow(Y))
+  }
   .rng <- .nmfkc.rng.save(seed)
   on.exit(.nmfkc.rng.restore(.rng), add = TRUE)
   reseed <- function() if (!is.null(seed)) set.seed(seed)
@@ -296,6 +318,10 @@ nmf.sir <- function(Y, y, rank = NULL, type = c("slice", "kernel"),
     k <- seq_len(l); c(sum(w[k] * v[k]) / sum(w[k]), l)
   })
   g   <- bg[1, ]; n.bg <- bg[2, ]
+  if (given) {
+    g <- background[which(ok0)[use]]
+    if (!all(is.finite(g))) stop("background is missing for variables that are used")
+  }
   bgV <- function(g) (pmax(M - g, 0) %*% diag(sqrt(prob)))[sel, , drop = FALSE]
   A   <- NULL; df.E <- H                       # df.E: degrees of freedom used by the residuals
   if (type == "kernel") {
@@ -324,7 +350,7 @@ nmf.sir <- function(Y, y, rank = NULL, type = c("slice", "kernel"),
       }))[950])
     }, numeric(2))
   }
-  tc3   <- tcQ(bgV(apply(M, 1, function(v) mean(sort(v)[1:3]))))
+  tc3   <- tcQ(bgV(if (given) g else apply(M, 1, function(v) mean(sort(v)[1:3]))))
   rank.tail <- tc3[1, ]; rank.threshold <- tc3[2, ]
   rank.selected <- which(rank.tail <= rank.threshold)[1]
   if (is.null(Q)) {
@@ -355,11 +381,12 @@ nmf.sir <- function(Y, y, rank = NULL, type = c("slice", "kernel"),
   sel1 <- which(sel); rho.lp <- NA_real_; g.lp <- NULL
   seg  <- sqrt(sapply(sel1, function(j)
     s2[use][j] / sum((prob * N)[order(M[j, ])[seq_len(n.bg[j])]])))
+  above <- mean((g[sel] - gl) / seg > 2)
   Ul <- svH$u[sel, seq_len(Q), drop = FALSE] / seg
-  lp <- .nmf.sir.lp(Ul, (Y.bar.s - gl) / seg)
+  lp <- if (!given) .nmf.sir.lp(Ul, (Y.bar.s - gl) / seg)
   if (!is.null(lp)) rho.lp <- lp$rho
   if (!is.null(lp$w)) g.lp <- Y.bar.s - drop(Ul %*% lp$w) * seg
-  bg.able <- dH >= Q && isTRUE(q0 == 0)
+  bg.able <- !given && dH >= Q && isTRUE(q0 == 0)
   bg.type <- !is.null(g.lp) && bg.able
   bg.lp   <- FALSE
 
@@ -434,7 +461,8 @@ nmf.sir <- function(Y, y, rank = NULL, type = c("slice", "kernel"),
     A  <- nmfkc.kernel.gram(V, y1, yk, beta = bk)
   }
   for (m in notes) warn(m)
-  if (sbg >= 0.15) warn("background check: the components do not vanish in the background slices for many variables")
+  if (above >= 0.15) warn("the background is above the smallest slice means for many variables: what lies below it is cut off")
+  if (sbg >= 0.15 && !given) warn("background check: the components do not vanish in the background slices for many variables")
 
   ## ---- Step 4: inverse error covariance -------------------------------------
   sdt <- sqrt(rowSums(E^2) / (N - df.E))
@@ -571,7 +599,9 @@ nmf.sir <- function(Y, y, rank = NULL, type = c("slice", "kernel"),
   res <- list(
     call = cl, type = type, dims = c(P = P0, N = N, Q = Q, H = H),
     rank = Q, rank.selected = rank.selected,
-    X = Xf, C = C, background = g.full, L = L.full,
+    X = Xf, C = C, background = g.full,
+    background.type = if (given) "given" else if (isTRUE(bg.lp)) "lp" else "slices",
+    L = L.full,
     direction = Df, score = Ts, Y.mean = m.full,
     rho = rho, tau = tau,
     exchange = if (is.null(exch)) NULL else full(exch), exchange.pairs = qp,
@@ -585,7 +615,8 @@ nmf.sir <- function(Y, y, rank = NULL, type = c("slice", "kernel"),
       rank.tail = rank.tail, rank.threshold = rank.threshold, rank.judge = rank.judge,
       objfunc = resQ, objfunc.gap = gapQ, nstart = nini, X.distance = tvs,
       ident.verdict = idv, ident.pairs = idp, ident.width = wdW,
-      background.check = sbg, background.lp = bg.lp, background.rho = rho.lp,
+      background.check = sbg, background.above = above,
+      background.lp = bg.lp, background.rho = rho.lp,
       background.nslice = n.bg, n.retained = n.retained,
       dH = dH, dH.threshold = dH.threshold, dH.check = chkH,
       p.score = pS, p.cov = pH, space.X = useX,
@@ -683,7 +714,7 @@ print.nmf.sir <- function(x, ...) {
   cat("nmf.sir: P =", d[["P"]], " N =", d[["N"]], " rank =", d[["Q"]],
       " slices =", d[["H"]], " type =", x$type, "\n")
   cat("  variables selected:", sum(x$Y.selected), " retained for the covariance:",
-      sum(x$Y.retained), "\n")
+      sum(x$Y.retained), "  background:", x$background.type, "\n")
   cat("  r.squared of the corrected slice means:", format(x$r.squared.uncentered, digits = 3),
       "  rank selected by the rule:", x$rank.selected, "\n")
   cat("  inverse covariance:", x$cov.type, " (leading eigenvectors", x$cov.rank,

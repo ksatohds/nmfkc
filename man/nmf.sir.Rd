@@ -9,6 +9,7 @@ nmf.sir(
   y,
   rank = NULL,
   type = c("slice", "kernel"),
+  background = NULL,
   nslice = 10,
   nstart = 40,
   seed = 123,
@@ -29,6 +30,15 @@ choose it from the data.}
 \code{"kernel"}: after the background has been fixed by the slice fit, the
 factorization is repeated with Gaussian-kernel covariates of \eqn{y}.}
 
+\item{background}{\code{NULL} (default): estimated, see Details.  Otherwise the
+background itself, for instance a blank measurement: one non-negative number
+for all variables (\code{0} for none) or a vector with one value for each row
+of \code{Y}.  It is then kept as it is, also for the choice of the rank.
+\code{NA} is allowed for variables that are not used, so that the
+\code{background} of another fit can be given.  A background that is too low
+shows up in the components or as a further one; the contrasts of
+\code{\link{nmf.sir.contrast}} depend on it much less than the components do.}
+
 \item{nslice}{Number of slices \eqn{H}.}
 
 \item{nstart}{Number of random starts of the factorization.}
@@ -48,8 +58,10 @@ A list of class \code{"nmf.sir"} with
 \item{\code{X}}{Components (\eqn{P \times Q}), columns sum to one;
 rows of variables that were not selected are zero.}
 \item{\code{C}}{Amounts in the slices (\eqn{Q \times H}).}
-\item{\code{background}}{Background \eqn{g} (length \eqn{P}; \code{NA}
-for variables that are not used).}
+\item{\code{background}, \code{background.type}}{Background \eqn{g}
+(length \eqn{P}; \code{NA} for variables that are not used), and
+whether it is the mean of the smallest slice means (\code{"slices"}),
+from linear programming (\code{"lp"}) or \code{"given"}.}
 \item{\code{L}}{Inverse error covariance (\eqn{P \times P}; zero for
 variables that are not used).}
 \item{\code{direction}, \code{score}}{\eqn{L X} (\eqn{P \times Q}) and
@@ -106,7 +118,7 @@ residuals are related to those of the selected ones are retained for the
 error covariance only.
 \item \emph{Background.}  \eqn{g_p} is a weighted mean of the smallest
 slice means of variable \eqn{p}: three of them, and more as long as they
-do not differ significantly.
+do not differ significantly.  It can also be given (\code{background}).
 \item \emph{Factorization.}  With the slice means \eqn{M} and the slice
 proportions \eqn{\pi}, \code{\link{nmfkc}} fits
 \eqn{(M - g 1^\top)_+ D_\pi^{1/2} \approx X C D_\pi^{1/2}} from
@@ -166,13 +178,18 @@ diagnostic: verdict and pairs of the algebraic check of
 component.  A width above 0.1 gives a warning.}
 \item{\code{background.check}}{Share of the selected variables for which the
 fitted components do not vanish in the background slices (mean
-contribution above two standard errors).  0.15 or more gives a warning.}
+contribution above two standard errors).  0.15 or more gives a warning,
+except for a given background, for which it says that the background is
+lower than the smallest slice means.}
+\item{\code{background.above}}{Share of the selected variables whose
+background is more than two standard errors above the mean of the smallest
+slice means.  0.15 or more gives a warning.}
 \item{\code{background.lp}}{Whether the background was determined by linear
 programming; \code{NA} if it should have been but the program was not
 solved.}
 \item{\code{background.rho}}{Smallest number of standard errors by which the
 background must be raised to be compatible with the space of the slice
-means (\code{NA} if the program was not solved).}
+means (\code{NA} if the program was not solved or the background is given).}
 \item{\code{background.nslice}, \code{n.retained}}{Number of slices averaged
 in the background of each variable that is used, and number of variables
 retained in each round.}
