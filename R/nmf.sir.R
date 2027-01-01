@@ -108,6 +108,10 @@
 #'     \item{\code{direction}, \code{score}}{\eqn{L X} (\eqn{P \times Q}) and
 #'       the scores of the individuals (\eqn{N \times Q}), centred at
 #'       \code{Y.mean}.}
+#'     \item{\code{score.cov}, \code{error.sd}}{Error covariance of the scores
+#'       (\eqn{Q \times Q}) and error standard deviations of the variables
+#'       (length \eqn{P}; \code{NA} for variables that are not used), from the
+#'       residuals of step 4.}
 #'     \item{\code{rho}, \code{tau}}{Ratio of the smallest to the largest
 #'       singular value of the centred amounts, and the weights of the
 #'       combination of the amounts that varies least (mean 1).}
@@ -115,6 +119,7 @@
 #'       exchanges \eqn{L(x_k/\tau_k - x_l/\tau_l)} for the pairs in the
 #'       columns of \code{exchange.pairs} (\code{NULL} if a weight is not
 #'       positive).}
+#'     \item{\code{response}}{The response of the individuals.}
 #'     \item{\code{slice}, \code{slice.prob}, \code{response.slice}}{Slice of each
 #'       individual, slice proportions and mean responses of the slices.}
 #'     \item{\code{Y.selected}, \code{Y.retained}}{Logical vectors of length
@@ -200,14 +205,17 @@
 #'     not computed).}
 #'   \item{\code{space.X}}{Whether \code{space} is spanned by the directions of
 #'     the components rather than by those of the slice means.}
-#'   \item{\code{n.constraint}}{Number of linear constraints that the variables
-#'     satisfy (\code{NA} if there are too few distinct individuals).}
+#'   \item{\code{n.constraint}, \code{constraint}}{Number of linear constraints
+#'     that the variables satisfy (\code{NA} if there are too few distinct
+#'     individuals), and an orthonormal basis of their coefficients (\code{NULL}
+#'     if there are none).}
 #'   \item{\code{cov.stability}, \code{cov.gap}, \code{cov.rank0}}{Bootstrap
 #'     stability of the leading eigenspaces, the gaps of the eigenvalues, and the
 #'     number of eigenvectors before the first unstable one.}
 #'   \item{\code{dLL}, \code{dJ}, \code{dJ.exchange}}{Shrinkage against eigenvector
 #'     estimate on held-out residuals, positive in favour of shrinkage:
 #'     likelihood, efficiency for each component and for each exchange.}
+#'   \item{\code{warnings}}{The warnings of the diagnostics.}
 #' }
 #'
 #' @section Lifecycle:
@@ -223,7 +231,8 @@
 #' \emph{Statistical Science}, 22(1), 1--26.
 #' \doi{10.1214/088342306000000682}
 #'
-#' @seealso \code{\link{nmf.sir.contrast}}, \code{\link{nmfkc}},
+#' @seealso \code{\link{summary.nmf.sir}}, \code{\link{plot.nmf.sir}},
+#'   \code{\link{nmf.sir.contrast}}, \code{\link{nmfkc}},
 #'   \code{\link{nmfkc.ident}}
 #'
 #' @examples
@@ -236,13 +245,15 @@
 #' Y <- 5 + X0 %*% amount + matrix(rnorm(8 * N), 8)
 #' rownames(Y) <- paste0("v", 1:8)
 #' fit <- nmf.sir(Y, response = y, rank = 2, nstart = 10)
-#' fit
+#' summary(fit)
+#' plot(fit)                                    # amounts
 #' round(cbind(X0, fit$X), 2)
 #'
 #' ## from y = 0.5 to y = 0.9: change of the mean, and the direction that reads it
-#' ct <- nmf.sir.contrast(fit, 0.5, 0.9, Y = Y)
-#' round(cbind(change = ct$change[, 1], direction = ct$direction[, 1]), 2)
-#' plot(y, ct$score, ylab = "score")
+#' ct <- nmf.sir.contrast(fit, 0.5, 0.9)
+#' summary(ct)
+#' plot(ct)
+#' plot(ct, type = "score")
 #'
 #' @export
 nmf.sir <- function(Y, response, rank = NULL, type = c("slice", "kernel"),
@@ -270,7 +281,9 @@ nmf.sir <- function(Y, response, rank = NULL, type = c("slice", "kernel"),
   .rng <- .nmfkc.rng.save(seed)
   on.exit(.nmfkc.rng.restore(.rng), add = TRUE)
   reseed <- function() if (!is.null(seed)) set.seed(seed)
+  warned <- character(0)
   warn <- function(msg) {
+    warned <<- c(warned, msg)
     msg <- paste0("nmf.sir(): ", msg)
     if (verbose) message(msg)
     warning(msg, call. = FALSE)
@@ -540,6 +553,7 @@ nmf.sir <- function(Y, response, rank = NULL, type = c("slice", "kernel"),
   Y.mean <- rowMeans(Y)
   D  <- L %*% X
   Ts <- crossprod(Y - Y.mean, D)
+  score.cov <- crossprod(crossprod(E, D)) / (N - df.E)   # error covariance of the scores
 
   ## ---- space of the directions ----------------------------------------------
   ed <- eigen((L + t(L)) / 2, symmetric = TRUE)
@@ -607,11 +621,12 @@ nmf.sir <- function(Y, response, rank = NULL, type = c("slice", "kernel"),
   dimnames(L.full) <- list(Y.names, Y.names)
   g.full <- rep(NA_real_, P0); g.full[idx] <- g; names(g.full) <- Y.names
   m.full <- rep(NA_real_, P0); m.full[idx] <- Y.mean; names(m.full) <- Y.names
+  s.full <- rep(NA_real_, P0); s.full[idx] <- sdt; names(s.full) <- Y.names
   flag <- function(v) { z <- rep(FALSE, P0); z[which(ok0)] <- v; names(z) <- Y.names; z }
   cn <- paste0("Basis", seq_len(Q))
   Xf <- full(X); colnames(Xf) <- cn
   Df <- full(D); colnames(Df) <- cn
-  colnames(Ts) <- cn; rownames(C) <- cn
+  colnames(Ts) <- cn; rownames(C) <- cn; dimnames(score.cov) <- list(cn, cn)
   colnames(C) <- round(as.vector(y.slice), 3)
   res <- list(
     call = cl, type = type, dims = c(P = P0, N = N, Q = Q, H = H),
@@ -619,7 +634,8 @@ nmf.sir <- function(Y, response, rank = NULL, type = c("slice", "kernel"),
     X = Xf, C = C, background = g.full,
     background.type = if (given) "given" else if (isTRUE(bg.lp)) "lp" else "slices",
     L = L.full,
-    direction = Df, score = Ts, Y.mean = m.full,
+    direction = Df, score = Ts, score.cov = score.cov,
+    Y.mean = m.full, error.sd = s.full, response = y,
     rho = rho, tau = tau,
     exchange = if (is.null(exch)) NULL else full(exch), exchange.pairs = qp,
     slice = slice, slice.prob = prob, response.slice = as.vector(y.slice),
@@ -637,8 +653,10 @@ nmf.sir <- function(Y, response, rank = NULL, type = c("slice", "kernel"),
       background.nslice = n.bg, n.retained = n.retained,
       dH = dH, dH.threshold = dH.threshold, dH.check = chkH,
       p.score = pS, p.cov = pH, space.X = useX,
-      n.constraint = q0, cov.stability = stab, cov.gap = gapr, cov.rank0 = r0,
-      dLL = dLL, dJ = dJ, dJ.exchange = dJc))
+      n.constraint = q0,
+      constraint = if (ncol(N0) > 0) full(qr.Q(qr(N0))) else NULL,
+      cov.stability = stab, cov.gap = gapr, cov.rank0 = r0,
+      dLL = dLL, dJ = dJ, dJ.exchange = dJc, warnings = warned))
   class(res) <- "nmf.sir"
   res
 }
@@ -659,14 +677,36 @@ nmf.sir <- function(Y, response, rank = NULL, type = c("slice", "kernel"),
 #'   give \code{NA}.
 #' @param Y Optional matrix of predictors (\eqn{P \times N}) for which scores
 #'   are computed.
-#' @return A list with \code{amount} (\eqn{Q \times} number of contrasts),
-#'   \code{change} and \code{direction} (\eqn{P \times} number of contrasts)
-#'   and, if \code{Y} is given, \code{score} (centred at the means of the
-#'   fit).
+#' @return A list of class \code{"nmf.sir.contrast"}; the columns of the matrices
+#'   are the contrasts.
+#'   \describe{
+#'     \item{\code{amount}, \code{change}, \code{direction}}{\eqn{h} (\eqn{Q}
+#'       rows), \eqn{X h} and \eqn{L X h} (\eqn{P} rows).}
+#'     \item{\code{score}}{Scores of the individuals in \code{Y}, centred at the
+#'       means of the fit (only if \code{Y} is given).}
+#'     \item{\code{response1}, \code{response2}}{The response values.}
+#'     \item{\code{fit.score}, \code{response}}{Scores and responses of the
+#'       individuals of the fit.}
+#'     \item{\code{fit.score.sd}}{Error standard deviation of the score, estimated
+#'       from the residuals of the fit.}
+#'     \item{\code{coefficient}}{The direction in a form that can be compared
+#'       between variables: scaled to unit error variance of the score and
+#'       multiplied by the error standard deviations of the variables.  If the
+#'       variables satisfy linear constraints, the part that does not change the
+#'       scores is removed before; for a constant total this centres the direction
+#'       to mean zero.}
+#'     \item{\code{magnitude}}{Half the sum of the absolute changes; for
+#'       compositions, the part of the total that is exchanged.}
+#'     \item{\code{separation}}{Fitted difference of the mean scores at
+#'       \eqn{y_2} and \eqn{y_1} in units of \code{fit.score.sd}.  It rests on the
+#'       data of the fit and on one error covariance for all responses; new
+#'       individuals can be separated less well.}
+#'   }
 #' @section Lifecycle:
 #' This function is \strong{experimental}.  The interface may change in
 #' future versions; details are to be described in an upcoming paper.
-#' @seealso \code{\link{nmf.sir}}, where an example is given
+#' @seealso \code{\link{nmf.sir}}, where an example is given;
+#'   \code{\link{summary.nmf.sir.contrast}}, \code{\link{plot.nmf.sir.contrast}}
 #' @export
 nmf.sir.contrast <- function(object, response1, response2, Y = NULL) {
   if (!inherits(object, "nmf.sir")) stop("object must be of class 'nmf.sir'")
@@ -676,6 +716,7 @@ nmf.sir.contrast <- function(object, response1, response2, Y = NULL) {
   amt <- function(t) matrix(sapply(seq_len(Q), function(k)
     stats::approx(object$response.slice, object$C[k, ], t)$y), ncol = Q)
   h <- t(amt(response2) - amt(response1))                    # Q x number of contrasts
+  rownames(h) <- rownames(object$C)
   change <- object$X %*% h
   direction <- object$L %*% change
   out <- list(amount = h, change = change, direction = direction)
@@ -685,6 +726,19 @@ nmf.sir.contrast <- function(object, response1, response2, Y = NULL) {
     m <- object$Y.mean; m[is.na(m)] <- 0
     out$score <- crossprod(Y - m, direction)
   }
+  out$response1 <- response1; out$response2 <- response2
+  out$magnitude <- colSums(abs(change)) / 2
+  if (!is.null(object$score.cov)) {            # absent in fits saved before these fields existed
+    out$fit.score <- object$score %*% h
+    out$response  <- object$response
+    out$fit.score.sd  <- sqrt(colSums(h * (object$score.cov %*% h)))
+    out$separation <- colSums(change * direction) / out$fit.score.sd
+    b <- direction; K <- object$diagnostics$constraint
+    if (!is.null(K)) b <- b - K %*% crossprod(K, b)
+    sdv <- object$error.sd; sdv[is.na(sdv)] <- 0
+    out$coefficient <- sweep(b * sdv, 2, out$fit.score.sd, "/")
+  }
+  class(out) <- "nmf.sir.contrast"
   out
 }
 
@@ -739,5 +793,371 @@ print.nmf.sir <- function(x, ...) {
       ", lambda", x$cov.lambda, ")\n")
   cat("  rho =", format(x$rho, digits = 3), "  tau =", format(round(x$tau, 2)), "\n")
   cat("  mixing diagnostic:", format(x$diagnostics$ident.verdict), "\n")
+  invisible(x)
+}
+
+
+## ---- summary and plot -------------------------------------------------------
+
+## names of the variables, or their numbers
+.nmf.sir.names <- function(x) {
+  M <- if (inherits(x, "nmf.sir")) x$X else x$change
+  if (is.null(rownames(M))) paste0("Y", seq_len(nrow(M))) else rownames(M)
+}
+
+## defaults of a graphics call, replaced by what the caller gives
+.nmf.sir.args <- function(default, extra) c(default[setdiff(names(default), names(extra))], extra)
+
+## the same number of decimals for all values, `digits` significant ones for the largest
+.nmf.sir.round <- function(v, digits) {
+  m <- max(abs(v)); if (m == 0) v else round(v, max(0, digits - 1 - floor(log10(m))))
+}
+
+.nmf.sir.col <- function(Q) rep_len(c("#D55E00", "#0072B2", "#009E73", "#E69F00",
+                                      "#CC79A7", "#56B4E9", "gray30"), Q)
+
+#' @title Summary of a fit of nmf.sir
+#' @description
+#' Collects what is needed to read a fit of \code{\link{nmf.sir}}: the variables
+#' that make up each component, the amounts in the slices, whether single
+#' components can be read, and the diagnostics with the values from which they
+#' give a warning.
+#' @param object A fit of \code{\link{nmf.sir}}.
+#' @param top Number of variables listed for each component.
+#' @param x An object of class \code{"summary.nmf.sir"}.
+#' @param digits Number of significant digits.
+#' @param ... Not used.
+#' @return An object of class \code{"summary.nmf.sir"}, a list with the entries of
+#'   the fit that are printed and
+#'   \describe{
+#'     \item{\code{components}}{Data frame with one row for each component:
+#'       \code{Basis}, \code{peak.response} (mean response of the slice in which
+#'       its amount is largest), \code{peak.amount}, and \code{variables} (the
+#'       variables with the largest shares, in per cent).}
+#'     \item{\code{amounts}}{\eqn{C}, with the mean responses of the slices as
+#'       column names.}
+#'     \item{\code{constant.total}}{\code{TRUE} if \code{rho < 0.2}.}
+#'   }
+#'   The names of the components are the row names of \code{object$C}; change
+#'   them there to use other names here and in \code{\link{plot.nmf.sir}}.
+#' @seealso \code{\link{nmf.sir}}, \code{\link{plot.nmf.sir}}
+#' @export
+summary.nmf.sir <- function(object, top = 5, ...) {
+  X <- object$X; C <- object$C; nm <- rownames(C); v <- .nmf.sir.names(object)
+  k <- apply(C, 1, which.max)
+  shares <- apply(X, 2, function(w) {
+    i <- utils::head(order(-w), top); i <- i[w[i] >= 0.005]
+    paste0(v[i], " ", sprintf("%.0f", 100 * w[i]), collapse = ", ")
+  })
+  colnames(C) <- format(object$response.slice, digits = 3, trim = TRUE)
+  out <- object[c("call", "dims", "type", "rank", "rank.selected", "background.type",
+                  "cov.type", "cov.rank", "cov.lambda", "rho", "tau",
+                  "r.squared.uncentered", "diagnostics")]
+  out$n.variables <- c(selected = sum(object$Y.selected), retained = sum(object$Y.retained),
+                       unused = sum(!object$Y.selected & !object$Y.retained))
+  out$objfunc <- object$diagnostics$objfunc
+  out$components <- data.frame(Basis = nm, peak.response = object$response.slice[k],
+                               peak.amount = C[cbind(seq_along(k), k)],
+                               variables = unname(shares), stringsAsFactors = FALSE)
+  out$amounts <- C
+  out$constant.total <- object$rho < 0.2
+  class(out) <- "summary.nmf.sir"
+  out
+}
+
+#' @rdname summary.nmf.sir
+#' @export
+print.summary.nmf.sir <- function(x, digits = 3, ...) {
+  d <- x$dims; g <- x$diagnostics; f <- function(v) format(v, digits = digits)
+  line <- function(label, ...) cat(sprintf("  %-24s ", label), ..., "\n", sep = "")
+  cat("\nCall:\n", paste(deparse(x$call), collapse = "\n"), "\n\n", sep = "")
+  cat(sprintf("Dimensions: %d variables, %d individuals, %d slices of the response\n",
+              as.integer(d[["P"]]), as.integer(d[["N"]]), as.integer(d[["H"]])))
+  cat("Rank (Q):   ", x$rank, " (the rule selects ",
+      if (is.na(x$rank.selected)) "none" else x$rank.selected, ")\n", sep = "")
+  cat(sprintf("Variables:  %d selected, %d retained for the error covariance, %d not used\n",
+              x$n.variables[[1]], x$n.variables[[2]], x$n.variables[[3]]))
+  cat("Background: ", switch(x$background.type, slices = "mean of the smallest slice means",
+                             lp = "linear programming", given = "given"), "\n", sep = "")
+  cat("Covariance: ", if (x$cov.type == "shrinkage") paste("shrinkage, lambda =", x$cov.lambda) else
+      if (x$cov.rank == 0) "diagonal" else paste(x$cov.rank, "leading eigenvectors kept"), "\n", sep = "")
+  cat(sprintf("Starts:     %d of %d reached the smallest objective, %d converged\n",
+              as.integer(g$nstart[["near"]]), as.integer(g$nstart[["try"]]),
+              as.integer(g$nstart[["conv"]])))
+  if (x$type == "kernel") cat("Type:       kernel covariates of the response\n")
+  .print.fit.statistics(list(objfunc = x$objfunc, r.squared = NA,   # NA: no partial matching
+                             r.squared.uncentered = x$r.squared.uncentered), digits = digits)
+
+  cat("\nComponents (shares of the variables, %):\n")
+  co <- x$components
+  for (k in seq_len(nrow(co)))
+    cat(strwrap(paste0(co$Basis[k], ", largest at response ", f(co$peak.response[k]), ": ",
+                       co$variables[k]), indent = 2, exdent = 6), sep = "\n")
+  cat("\nAmounts in the slices (columns: mean response):\n")
+  print(.nmf.sir.round(x$amounts, digits))
+
+  cat("\nWhat can be read:\n")
+  line("rho:", f(x$rho), if (x$constant.total)
+    "  (< 0.2: the total of the amounts is nearly constant)" else "  (>= 0.2)")
+  line("tau:", paste(format(round(x$tau, 2)), collapse = " "))
+  closed <- isTRUE(g$n.constraint > 0)
+  if (closed) line("linear constraints:", g$n.constraint, "  (read only differences of coefficients)")
+  cat(if (x$constant.total || closed)
+    "  Read contrasts of two responses (nmf.sir.contrast) or exchanges,\n  not single columns of direction.\n" else
+    "  Single columns of direction can be read, if the diagnostics permit it.\n")
+
+  cat("\nDiagnostics:\n")
+  w <- suppressWarnings(max(g$ident.width))
+  line("mixing of components:", if (is.finite(w)) f(w) else "not computed", "  (warning above 0.1)")
+  line("background check:", f(g$background.check),
+       if (x$background.type == "given") "  (background given)" else "  (warning from 0.15)")
+  line("background too high:", f(g$background.above), "  (warning from 0.15)")
+  line("dimension of the mean:", g$dH, "  (", g$dH.check, ")")
+  if (!is.na(g$rank.judge)) line("residual and noise:", g$rank.judge)
+  if (length(g$warnings)) {
+    cat("\nWarnings of the fit:\n")
+    for (m in unique(g$warnings)) cat(strwrap(m, initial = "  - ", prefix = "    "), sep = "\n")
+  }
+  cat("\n")
+  invisible(x)
+}
+
+#' @title Plot a fit of nmf.sir
+#' @description
+#' \describe{
+#'   \item{\code{type = "C"}}{The amounts of the components in the slices against
+#'     the response.}
+#'   \item{\code{type = "X"}}{The components: shares of the variables, one panel
+#'     for each component.}
+#'   \item{\code{type = "exchange"}}{Scores of the individuals on the directions
+#'     of the exchanges against the response, one panel for each pair; the title
+#'     names the component that decreases and the one that increases.}
+#'   \item{\code{type = "score"}}{The same for the single components.  If
+#'     \code{rho} is below 0.2 or the variables satisfy a linear constraint, these
+#'     scores have no meaning of their own and a warning is given; see
+#'     \code{\link{nmf.sir}}.}
+#' }
+#' Scores are centred and in units of their error standard deviation; the curve
+#' is a \code{\link[stats]{lowess}} fit.
+#' @param x A fit of \code{\link{nmf.sir}}.
+#' @param type What is drawn, named after the entry of the fit.
+#' @param top For \code{type = "X"}: number of variables that are drawn, those
+#'   with the largest shares in any component.
+#' @param ... Graphical parameters such as \code{xlab}, \code{ylab}, \code{col},
+#'   \code{pch}, \code{main}.  For \code{"C"} and \code{"X"}, \code{col} has one
+#'   colour for each component.
+#' @return \code{x}, invisibly.
+#' @details
+#' The names of the components are the row names of \code{x$C}; change them there
+#' to use other names.
+#' @seealso \code{\link{nmf.sir}}, \code{\link{summary.nmf.sir}},
+#'   \code{\link{plot.nmf.sir.contrast}}
+#' @export
+plot.nmf.sir <- function(x, type = c("C", "X", "exchange", "score"), top = 20, ...) {
+  type <- match.arg(type); extra <- list(...); Q <- x$rank; nm <- rownames(x$C)
+  col <- if (is.null(extra[["col"]])) .nmf.sir.col(Q) else rep_len(extra[["col"]], Q)
+  if (type == "C") {
+    pch <- rep_len(if (is.null(extra[["pch"]])) c(15, 16, 17, 18, 3, 4, 8) else extra[["pch"]], Q)
+    lty <- rep_len(if (is.null(extra[["lty"]])) 1:6 else extra[["lty"]], Q)
+    lwd <- if (is.null(extra[["lwd"]])) 1.5 else extra[["lwd"]]
+    extra[c("col", "pch", "lty", "lwd")] <- NULL
+    w <- nchar(nm) + 6                         # legend in one row, two columns or one
+    nc <- if (sum(w) <= 55) Q else if (2 * max(w) <= 55) 2 else 1
+    do.call(graphics::matplot, c(list(x = x$response.slice, y = t(x$C)), .nmf.sir.args(
+      list(type = "b", pch = pch, lty = lty, lwd = lwd, col = col, xlab = "response",
+           ylab = "amount", ylim = c(0, max(x$C) * (1.05 + 0.08 * ceiling(Q / nc)))), extra)))
+    graphics::legend("top", nm, col = col, pch = pch, lty = lty, lwd = lwd, ncol = nc, bty = "n")
+    return(invisible(x))
+  }
+  if (type == "X") {
+    W <- x$X; rownames(W) <- .nmf.sir.names(x); m <- apply(W, 1, max)
+    i <- utils::head(order(-m), top); i <- i[m[i] > 0]
+    W <- W[i, , drop = FALSE]
+    W <- W[order(max.col(W, "first"), -apply(W, 1, max)), , drop = FALSE]
+    extra[["col"]] <- NULL
+    .nmf.sir.bars(W, as.list(col), .nmf.sir.args(list(main = nm, xlab = "share"), extra))
+    return(invisible(x))
+  }
+  if (is.null(x$score.cov)) stop("the fit was saved by an older version; refit it with nmf.sir()")
+  if (type == "exchange") {
+    if (is.null(x$exchange)) stop("the fit has no exchanges: a weight in tau is not positive")
+    pr <- x$exchange.pairs
+    h <- apply(pr, 2, function(k) replace(numeric(Q), k, c(1, -1) / x$tau[k]))
+    main <- paste(nm[pr[2, ]], "->", nm[pr[1, ]])
+  } else {
+    if (x$rho < 0.2 || isTRUE(x$diagnostics$n.constraint > 0))
+      warning("scores of single components have no meaning of their own here (see ?nmf.sir): use type = \"exchange\" or nmf.sir.contrast()")
+    h <- diag(Q); main <- nm
+  }
+  z <- sweep(x$score %*% h, 2, sqrt(colSums(h * (x$score.cov %*% h))), "/")
+  .nmf.sir.scatter(x$response, z, .nmf.sir.args(list(main = main), extra))
+  invisible(x)
+}
+
+## panels: sets the layout and returns the former values.  They are read before the
+## change, and cex is restored last, because setting mfrow changes cex.
+.nmf.sir.panels <- function(mfrow, mar, ...) {
+  op <- graphics::par(c("mfrow", "mar", "oma", "cex"))
+  graphics::par(mfrow = mfrow, mar = mar); graphics::par(...)
+  op
+}
+
+## scores (columns of z) against the response with a lowess curve; `lines` is called after each panel
+.nmf.sir.scatter <- function(y, z, extra, lines = NULL) {
+  n <- ncol(z)
+  if (n > 1) {
+    op <- .nmf.sir.panels(rev(grDevices::n2mfrow(n)), c(4, 4, 2, 1))
+    on.exit(graphics::par(op))
+  }
+  main <- rep_len(extra[["main"]], n); extra[["main"]] <- NULL
+  a <- .nmf.sir.args(list(pch = 16, cex = 0.5, col = "gray50", xlab = "response",
+                          ylab = "score (error s.d.)"), extra)
+  for (j in seq_len(n)) {
+    do.call(graphics::plot.default, c(list(x = y, y = z[, j], main = main[j]), a))
+    graphics::lines(stats::lowess(y, z[, j], f = min(2 / 3, max(0.2, 20 / length(y))), iter = 0),
+                    col = "red", lwd = 2)
+    if (!is.null(lines)) lines(j)
+  }
+}
+
+## horizontal bars, one panel for each column of W, rows from the top; the names are written once
+.nmf.sir.bars <- function(W, col, extra) {
+  n <- ncol(W); W <- W[rev(seq_len(nrow(W))), , drop = FALSE]
+  main <- rep_len(extra[["main"]], n); xlab <- rep_len(extra[["xlab"]], n)
+  cn <- c(extra[["cex.names"]], extra[["cex"]], 0.8)[1]
+  extra[c("main", "xlab", "cex.names", "cex")] <- NULL
+  op <- .nmf.sir.panels(c(1, n), c(4, 1, 2, 1), cex = 0.85,
+                        oma = c(0, min(20, 1.5 + 0.4 * cn * max(nchar(rownames(W), "width"))), 0, 0))
+  on.exit(graphics::par(op))
+  for (j in seq_len(n)) {
+    at <- do.call(graphics::barplot, c(list(height = W[, j], horiz = TRUE, names.arg = rep("", nrow(W)),
+      main = main[j], xlab = xlab[j], col = rev(rep_len(col[[j]], nrow(W)))),
+      .nmf.sir.args(list(border = NA, xlim = range(pretty(c(0, W[, j])))), extra)))
+    graphics::abline(v = 0)
+    if (j == 1) graphics::axis(2, at, rownames(W), las = 1, tick = FALSE, line = -0.8,
+                               cex.axis = cn, xpd = NA)
+  }
+}
+
+## variables to show for a contrast: the largest changes or coefficients, in the order of the change
+.nmf.sir.show <- function(change, coefficient, top) {
+  r <- function(v) if (max(abs(v)) > 0) abs(v) / max(abs(v)) else abs(v)
+  m <- pmax(r(change), r(coefficient))
+  i <- utils::head(order(-m), top); i <- i[m[i] > 0]
+  i[order(-change[i], -coefficient[i])]
+}
+
+#' @title Print and summary methods for contrasts of nmf.sir
+#' @description
+#' \code{print} gives the change of the amounts and the size of the change;
+#' \code{summary} adds the variables with the largest changes or coefficients.
+#' @param x,object An object returned by \code{\link{nmf.sir.contrast}}, or for
+#'   \code{print} its summary.
+#' @param top Number of variables that are listed for each contrast.
+#' @param digits Number of significant digits.
+#' @param ... Not used.
+#' @return \code{summary} returns an object of class
+#'   \code{"summary.nmf.sir.contrast"}: \code{contrasts}, a data frame with one
+#'   row for each contrast (\code{response1}, \code{response2},
+#'   \code{magnitude}, \code{separation}), \code{amount}, and \code{variables},
+#'   a list with one data frame for each contrast (\code{Variable},
+#'   \code{change}, \code{coefficient}; see \code{\link{nmf.sir.contrast}}).
+#'   \code{print} returns \code{x}, invisibly.
+#' @seealso \code{\link{nmf.sir.contrast}}, \code{\link{plot.nmf.sir.contrast}}
+#' @export
+summary.nmf.sir.contrast <- function(object, top = 20, ...) {
+  if (is.null(object$coefficient)) stop("the fit was saved by an older version; refit it with nmf.sir()")
+  v <- .nmf.sir.names(object); n <- ncol(object$change)
+  tab <- lapply(seq_len(n), function(j) {
+    a <- object$change[, j]; b <- object$coefficient[, j]
+    if (anyNA(a) || anyNA(b)) return(NULL)
+    i <- .nmf.sir.show(a, b, top)
+    data.frame(Variable = v[i], change = unname(a[i]), coefficient = unname(b[i]),
+               stringsAsFactors = FALSE)
+  })
+  structure(list(contrasts = data.frame(response1 = object$response1, response2 = object$response2,
+                                        magnitude = object$magnitude, separation = object$separation),
+                 amount = object$amount, variables = tab, n.variables = length(v)),
+            class = "summary.nmf.sir.contrast")
+}
+
+#' @rdname summary.nmf.sir.contrast
+#' @export
+print.nmf.sir.contrast <- function(x, digits = 3, ...) {
+  f <- function(v) format(v, digits = digits)
+  cat("Change of the mean between two values of the response\n")
+  for (j in seq_along(x$response1)) {
+    cat("\n  response ", f(x$response1[j]), " -> ", f(x$response2[j]), sep = "")
+    if (anyNA(x$amount[, j])) { cat(": outside the range of the slices\n"); next }
+    cat("\n    magnitude: ", f(x$magnitude[j]), "  (half the sum of the absolute changes)\n", sep = "")
+    if (!is.null(x$separation))
+      cat("    separation of the scores: ", f(x$separation[j]), " error s.d.  (fitted)\n", sep = "")
+    cat(strwrap(paste0("amounts: ", paste(rownames(x$amount), sprintf("%+g", .nmf.sir.round(x$amount[, j], digits) + 0),
+                                          collapse = ", ")), indent = 4, exdent = 6), sep = "\n")
+  }
+  invisible(x)
+}
+
+#' @rdname summary.nmf.sir.contrast
+#' @export
+print.summary.nmf.sir.contrast <- function(x, digits = 3, ...) {
+  y <- c(as.list(x$contrasts), list(amount = x$amount))
+  print.nmf.sir.contrast(y, digits = digits)
+  for (j in seq_along(x$variables)) {
+    t <- x$variables[[j]]; if (is.null(t)) next
+    cat("\n  Variables, response ", format(x$contrasts$response1[j], digits = digits), " -> ",
+        format(x$contrasts$response2[j], digits = digits), " (", nrow(t), " of ", x$n.variables,
+        " with the largest changes or coefficients):\n", sep = "")
+    t$change <- .nmf.sir.round(t$change, digits); t$coefficient <- round(t$coefficient, 2)
+    print(t, row.names = FALSE)
+  }
+  cat("\n  coefficient: weight in the score (unit error variance) x error s.d. of the variable\n")
+  invisible(x)
+}
+
+#' @title Plot a contrast of nmf.sir
+#' @description
+#' \describe{
+#'   \item{\code{type = "change"}}{Left: the change of the mean of the variables.
+#'     Right: the coefficients of the direction that detects it, in the scale
+#'     described under \code{coefficient} in \code{\link{nmf.sir.contrast}}.  The
+#'     two differ: a variable with a large change but large errors has a small
+#'     coefficient.}
+#'   \item{\code{type = "score"}}{Scores of the individuals of the fit on this
+#'     direction against the response, centred and in units of the error standard
+#'     deviation, with a \code{\link[stats]{lowess}} curve; the vertical lines are
+#'     the two values of the response.}
+#' }
+#' @param x An object returned by \code{\link{nmf.sir.contrast}}.
+#' @param type What is drawn.
+#' @param which Number of the contrast, if \code{x} has several.
+#' @param top For \code{type = "change"}: number of variables that are drawn,
+#'   those with the largest changes or coefficients.
+#' @param ... Graphical parameters such as \code{xlab} (two values for
+#'   \code{type = "change"}), \code{main}, \code{col} (for \code{"change"}: the
+#'   colours of increases and decreases).
+#' @return \code{x}, invisibly.
+#' @seealso \code{\link{nmf.sir.contrast}}, \code{\link{summary.nmf.sir.contrast}}
+#' @export
+plot.nmf.sir.contrast <- function(x, type = c("change", "score"), which = 1, top = 20, ...) {
+  type <- match.arg(type); extra <- list(...)
+  if (is.null(x$coefficient)) stop("the fit was saved by an older version; refit it with nmf.sir()")
+  if (length(which) != 1L || !which %in% seq_along(x$response1)) stop("which must be the number of a contrast")
+  if (anyNA(x$amount[, which])) stop("a response value of this contrast is outside the range of the slices")
+  y <- c(x$response1[which], x$response2[which])
+  title <- paste(format(y[1], digits = 4), "->", format(y[2], digits = 4))
+  if (type == "change") {
+    a <- x$change[, which]; b <- x$coefficient[, which]
+    i <- .nmf.sir.show(a, b, top); W <- cbind(a, b)[i, , drop = FALSE]
+    rownames(W) <- .nmf.sir.names(x)[i]
+    col <- rep_len(if (is.null(extra[["col"]])) c("#E69F00", "#56B4E9") else extra[["col"]], 2); extra[["col"]] <- NULL
+    .nmf.sir.bars(W, lapply(1:2, function(j) ifelse(W[, j] > 0, col[1], col[2])),
+      .nmf.sir.args(list(main = paste0(c("change, ", "direction, "), title),
+                         xlab = c("change of the mean", "coefficient x error s.d.")), extra))
+  } else {
+    .nmf.sir.scatter(x$response, x$fit.score[, which, drop = FALSE] / x$fit.score.sd[which],
+                     .nmf.sir.args(list(main = paste("response", title)), extra),
+                     lines = function(j) graphics::abline(v = y, lty = 2, col = c("#56B4E9", "#E69F00")))
+  }
   invisible(x)
 }

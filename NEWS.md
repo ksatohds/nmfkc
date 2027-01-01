@@ -19,6 +19,10 @@ predictors that detects it. `rank = NULL` chooses the number of components, and
 the diagnostics warn when single components should not be read. The background is
 estimated, or given by `background`.
 
+`summary()` and `plot()` work on both results: components, amounts, what can be
+read and the diagnostics for a fit; the changed variables, their coefficients and
+the scores for a contrast.
+
 If the background check fails, the background is determined by linear
 programming with `simplex()` of the package `boot`. `boot` (recommended) and
 `splines` (base), which come with R, are new in Imports.

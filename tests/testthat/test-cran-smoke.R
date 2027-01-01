@@ -184,4 +184,8 @@ test_that("nmf.sir() runs and gives contrasts", {
   ct <- nmf.sir.contrast(f, 0.5, 0.9, Y = Ys)
   expect_equal(unname(ct$change), unname(f$X %*% ct$amount))
   expect_equal(dim(ct$score), c(200L, 1L))
+  expect_output(print(summary(f)), "What can be read")
+  expect_output(print(summary(ct)), "coefficient")
+  grDevices::pdf(NULL); on.exit(grDevices::dev.off())
+  expect_invisible(plot(f)); expect_invisible(plot(ct))
 })

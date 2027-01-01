@@ -68,6 +68,10 @@ variables that are not used).}
 \item{\code{direction}, \code{score}}{\eqn{L X} (\eqn{P \times Q}) and
 the scores of the individuals (\eqn{N \times Q}), centred at
 \code{Y.mean}.}
+\item{\code{score.cov}, \code{error.sd}}{Error covariance of the scores
+(\eqn{Q \times Q}) and error standard deviations of the variables
+(length \eqn{P}; \code{NA} for variables that are not used), from the
+residuals of step 4.}
 \item{\code{rho}, \code{tau}}{Ratio of the smallest to the largest
 singular value of the centred amounts, and the weights of the
 combination of the amounts that varies least (mean 1).}
@@ -75,6 +79,7 @@ combination of the amounts that varies least (mean 1).}
 exchanges \eqn{L(x_k/\tau_k - x_l/\tau_l)} for the pairs in the
 columns of \code{exchange.pairs} (\code{NULL} if a weight is not
 positive).}
+\item{\code{response}}{The response of the individuals.}
 \item{\code{slice}, \code{slice.prob}, \code{response.slice}}{Slice of each
 individual, slice proportions and mean responses of the slices.}
 \item{\code{Y.selected}, \code{Y.retained}}{Logical vectors of length
@@ -220,14 +225,17 @@ error covariance is constant outside the space of the mean (\code{NA} if
 not computed).}
 \item{\code{space.X}}{Whether \code{space} is spanned by the directions of
 the components rather than by those of the slice means.}
-\item{\code{n.constraint}}{Number of linear constraints that the variables
-satisfy (\code{NA} if there are too few distinct individuals).}
+\item{\code{n.constraint}, \code{constraint}}{Number of linear constraints
+that the variables satisfy (\code{NA} if there are too few distinct
+individuals), and an orthonormal basis of their coefficients (\code{NULL}
+if there are none).}
 \item{\code{cov.stability}, \code{cov.gap}, \code{cov.rank0}}{Bootstrap
 stability of the leading eigenspaces, the gaps of the eigenvalues, and the
 number of eigenvectors before the first unstable one.}
 \item{\code{dLL}, \code{dJ}, \code{dJ.exchange}}{Shrinkage against eigenvector
 estimate on held-out residuals, positive in favour of shrinkage:
 likelihood, efficiency for each component and for each exchange.}
+\item{\code{warnings}}{The warnings of the diagnostics.}
 }
 }
 
@@ -247,13 +255,15 @@ amount <- rbind(50 * pmax(y - 0.6, 0), 20 * exp(-((y - 0.5) / 0.08)^2))
 Y <- 5 + X0 \%*\% amount + matrix(rnorm(8 * N), 8)
 rownames(Y) <- paste0("v", 1:8)
 fit <- nmf.sir(Y, response = y, rank = 2, nstart = 10)
-fit
+summary(fit)
+plot(fit)                                    # amounts
 round(cbind(X0, fit$X), 2)
 
 ## from y = 0.5 to y = 0.9: change of the mean, and the direction that reads it
-ct <- nmf.sir.contrast(fit, 0.5, 0.9, Y = Y)
-round(cbind(change = ct$change[, 1], direction = ct$direction[, 1]), 2)
-plot(y, ct$score, ylab = "score")
+ct <- nmf.sir.contrast(fit, 0.5, 0.9)
+summary(ct)
+plot(ct)
+plot(ct, type = "score")
 
 }
 \references{
@@ -266,6 +276,7 @@ Cook, R. D. (2007).  Fisher lecture: Dimension reduction in regression.
 \doi{10.1214/088342306000000682}
 }
 \seealso{
+\code{\link{summary.nmf.sir}}, \code{\link{plot.nmf.sir}},
 \code{\link{nmf.sir.contrast}}, \code{\link{nmfkc}},
 \code{\link{nmfkc.ident}}
 }

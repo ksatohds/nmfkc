@@ -91,7 +91,7 @@ $$Y(P,N) \approx X(P,Q) \times C(Q,R) \times A(R,N)$$
 | `nmfkc.inference()` | Sandwich SE and wild bootstrap p-values for `nmfkc` |
 | `nmfkc.DOT()` / `nmfkc.ar.DOT()` / `nmf.ffb.DOT()` / `nmf.rrr.DOT()` | Graphviz path diagrams; render with `plot()` |
 
-S3 methods `coef()`, `fitted()`, `residuals()`, `plot()`, `summary()`, `predict()` are available for the model classes other than `nmf.sir()`. See `?nmfkc` or `browseVignettes("nmfkc")` for the full function list.
+S3 methods `coef()`, `fitted()`, `residuals()`, `plot()`, `summary()`, `predict()` are available for the model classes (`nmf.sir()`: `plot()` and `summary()`). See `?nmfkc` or `browseVignettes("nmfkc")` for the full function list.
 
 # A note on numerical precision in inference
 

@@ -268,3 +268,99 @@ test_that("nmf.sir() checks its input", {
   expect_warning(nmf.sir(.sir_data()$Y, .sir_data()$y, rank = 2, nstart = 2, nslices = 5),
                  "unknown option")
 })
+
+test_that("nmf.sir(): error covariance of the scores, constraint and warnings in the fit", {
+  skip_unless_full()
+  d <- .sir_data()
+  f <- nmf.sir(d$Y, d$y, rank = 2, nstart = 4)
+  expect_identical(f$response, d$y)
+  expect_null(f$diagnostics$constraint)
+  expect_length(f$diagnostics$warnings, 0)
+  ## residuals about the slice means and the linear trends within slices
+  M <- sapply(1:10, function(h) rowMeans(d$Y[, f$slice == h])); E <- d$Y - M[, f$slice]
+  for (h in 1:10) {
+    i <- f$slice == h; yc <- d$y[i] - mean(d$y[i])
+    E[, i] <- E[, i] - (E[, i] %*% yc / sum(yc^2)) %*% t(yc)
+  }
+  expect_equal(f$error.sd, sqrt(rowSums(E^2) / 290))
+  expect_equal(unname(f$score.cov), unname(crossprod(crossprod(E, f$direction)) / 290))
+  ct <- nmf.sir.contrast(f, c(0.5, 0.2), c(0.9, 0.4), Y = d$Y)
+  expect_s3_class(ct, "nmf.sir.contrast")
+  expect_equal(unname(ct$fit.score), unname(ct$score))
+  b <- ct$direction
+  expect_equal(unname(ct$fit.score.sd), unname(sqrt(colSums(crossprod(E, b)^2) / 290)))
+  expect_equal(unname(ct$coefficient[, 1]), unname(b[, 1] * f$error.sd / ct$fit.score.sd[1]))
+  expect_equal(unname(ct$magnitude), unname(colSums(abs(ct$change)) / 2))
+  ## constant total: coefficients centred to mean zero before they are scaled
+  Yc <- 100 * sweep(d$Y, 2, colSums(d$Y), "/")
+  w <- testthat::capture_warnings(fc <- nmf.sir(Yc, d$y, rank = 2, nstart = 4))
+  expect_equal(paste("nmf.sir():", fc$diagnostics$warnings), w)
+  expect_equal(abs(unname(fc$diagnostics$constraint[, 1])), rep(1 / sqrt(8), 8), tolerance = 1e-8)
+  cc <- nmf.sir.contrast(fc, 0.5, 0.9); b <- cc$direction[, 1]
+  expect_equal(unname(cc$coefficient[, 1]),
+               unname((b - mean(b)) * fc$error.sd / cc$fit.score.sd), tolerance = 1e-8)
+})
+
+test_that("summary() and plot() of nmf.sir() and nmf.sir.contrast()", {
+  skip_unless_full()
+  d <- .sir_data()
+  f <- nmf.sir(d$Y, d$y, rank = 2, nstart = 4)
+  s <- summary(f, top = 2)
+  expect_s3_class(s, "summary.nmf.sir")
+  expect_equal(s$components$peak.amount, unname(apply(f$C, 1, max)))
+  expect_equal(unname(s$amounts), unname(f$C))
+  expect_false(s$constant.total)
+  expect_match(s$components$variables[which.max(f$X[1, ])], "^v1 [0-9]+, v2 [0-9]+$")
+  expect_output(print(s), "Single columns of direction can be read")
+  expect_false(any(grepl("cor\\^2", capture.output(print(s)))))
+  ct <- nmf.sir.contrast(f, c(0.5, 0.2), c(0.9, 2))      # the second is outside the range
+  expect_output(print(ct), "outside the range")
+  sc <- summary(ct, top = 3)
+  expect_equal(nrow(sc$variables[[1]]), 3L)
+  expect_null(sc$variables[[2]])
+  expect_false(is.unsorted(rev(sc$variables[[1]]$change)))
+  expect_output(print(sc), "coefficient")
+  ## names of the components given by the user
+  g <- f; rownames(g$C) <- c("one", "two")
+  expect_equal(summary(g)$components$Basis, c("one", "two"))
+  expect_equal(rownames(nmf.sir.contrast(g, 0.5, 0.9)$amount), c("one", "two"))
+  ## plots: graphical parameters and random stream are left as they were
+  grDevices::pdf(NULL); on.exit(grDevices::dev.off())
+  op <- graphics::par(c("mfrow", "mar", "oma", "cex")); set.seed(3); r <- .Random.seed
+  for (type in c("C", "X", "exchange", "score"))
+    expect_identical(expect_invisible(plot(f, type = type, main = "a", cex = 0.7)), f)
+  expect_identical(expect_invisible(plot(ct, xlab = c("a", "b"), col = c("black", "gray"))), ct)
+  expect_identical(expect_invisible(plot(ct, "score", xlab = "y", pch = 1)), ct)
+  plot(f, col = c("black", "red"), pch = 1:2, lty = 1, ylim = c(0, 50))
+  expect_identical(graphics::par(c("mfrow", "mar", "oma", "cex")), op)
+  expect_identical(.Random.seed, r)
+  ## with three panels or more, mfrow changes cex: it must come back as well
+  op <- graphics::par(cex = 0.9); op <- graphics::par(no.readonly = TRUE)
+  W <- matrix(1:12 / 12, 4, dimnames = list(letters[1:4], NULL))
+  .nmf.sir.bars(W, as.list(1:3), list(main = "a", xlab = "b"))
+  .nmf.sir.scatter(1:30, matrix(sin(1:180), 30), list(main = "a"))
+  expect_equal(graphics::par(no.readonly = TRUE)[c("mfrow", "mar", "oma", "cex", "mex")],
+               op[c("mfrow", "mar", "oma", "cex", "mex")])
+  expect_error(plot(ct, which = 2), "outside the range")
+  expect_error(plot(ct, which = 3), "number of a contrast")
+  ## without names of the variables
+  Y0 <- unname(d$Y); f0 <- nmf.sir(Y0, d$y, rank = 2, nstart = 4)
+  expect_match(summary(f0)$components$variables[1], "Y[1-8]")
+  expect_silent(plot(f0, "X")); expect_silent(plot(nmf.sir.contrast(f0, 0.5, 0.9)))
+  ## constant total: single scores are not to be read
+  fc <- suppressWarnings(nmf.sir(100 * sweep(d$Y, 2, colSums(d$Y), "/"), d$y, rank = 2, nstart = 4))
+  expect_warning(plot(fc, "score"), "exchange")
+  expect_output(print(summary(fc)), "not single columns of direction")
+  ## type = "kernel"
+  k <- nmf.sir(d$Y, d$y, rank = 2, type = "kernel", nstart = 4)
+  expect_output(print(summary(k)), "kernel covariates")
+  expect_silent(plot(k)); expect_silent(plot(nmf.sir.contrast(k, 0.5, 0.9), "score"))
+  ## a fit saved before score.cov existed still gives the contrast
+  o <- f; o$score.cov <- o$error.sd <- o$response <- NULL
+  co <- nmf.sir.contrast(o, 0.5, 0.9)
+  expect_equal(co$direction, nmf.sir.contrast(f, 0.5, 0.9)$direction)
+  expect_output(print(co), "magnitude")
+  expect_error(summary(co), "older version")
+  expect_error(plot(co), "older version")
+  expect_error(plot(o, "exchange"), "older version")
+})

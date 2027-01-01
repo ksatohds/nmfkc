@@ -17,10 +17,31 @@ give \code{NA}.}
 are computed.}
 }
 \value{
-A list with \code{amount} (\eqn{Q \times} number of contrasts),
-\code{change} and \code{direction} (\eqn{P \times} number of contrasts)
-and, if \code{Y} is given, \code{score} (centred at the means of the
-fit).
+A list of class \code{"nmf.sir.contrast"}; the columns of the matrices
+are the contrasts.
+\describe{
+\item{\code{amount}, \code{change}, \code{direction}}{\eqn{h} (\eqn{Q}
+rows), \eqn{X h} and \eqn{L X h} (\eqn{P} rows).}
+\item{\code{score}}{Scores of the individuals in \code{Y}, centred at the
+means of the fit (only if \code{Y} is given).}
+\item{\code{response1}, \code{response2}}{The response values.}
+\item{\code{fit.score}, \code{response}}{Scores and responses of the
+individuals of the fit.}
+\item{\code{fit.score.sd}}{Error standard deviation of the score, estimated
+from the residuals of the fit.}
+\item{\code{coefficient}}{The direction in a form that can be compared
+between variables: scaled to unit error variance of the score and
+multiplied by the error standard deviations of the variables.  If the
+variables satisfy linear constraints, the part that does not change the
+scores is removed before; for a constant total this centres the direction
+to mean zero.}
+\item{\code{magnitude}}{Half the sum of the absolute changes; for
+compositions, the part of the total that is exchanged.}
+\item{\code{separation}}{Fitted difference of the mean scores at
+\eqn{y_2} and \eqn{y_1} in units of \code{fit.score.sd}.  It rests on the
+data of the fit and on one error covariance for all responses; new
+individuals can be separated less well.}
+}
 }
 \description{
 For a fit of \code{\link{nmf.sir}}, the amounts of the components are
@@ -36,5 +57,6 @@ future versions; details are to be described in an upcoming paper.
 }
 
 \seealso{
-\code{\link{nmf.sir}}, where an example is given
+\code{\link{nmf.sir}}, where an example is given;
+\code{\link{summary.nmf.sir.contrast}}, \code{\link{plot.nmf.sir.contrast}}
 }
