@@ -86,11 +86,12 @@ $$Y(P,N) \approx X(P,Q) \times C(Q,R) \times A(R,N)$$
 | `nmfre()` / `nmfre.inference()` | NMF with Random Effects + wild bootstrap inference |
 | `nmf.ffb()` / `nmf.ffb.inference()` | NMF Feed-Forward + Feedback model (formerly `nmf.sem*`; those aliases were removed in 0.9.8): basis from `nmfkc()`, then FIML with an exclusion restriction, L1 path and BIC selection of the feedback (`method = "fiml"`, default; legacy `method = "mu"`) + parametric-bootstrap calibration of the LR test and coefficient intervals |
 | `nmf.rrr()` / `nmf.rrr.inference()` | Non-negative reduced-rank regression + inference (formerly `nmfae*`; those aliases were removed in 0.9.8) |
+| `nmf.sir()` / `nmf.sir.contrast()` | Sliced inverse regression by NMF: components of $E(Y \mid y)$, and the change between two responses with the direction that detects it |
 | `nmfkc.rank()` | Rank selection via elbow, cross-validation, ECV, and CPCC |
 | `nmfkc.inference()` | Sandwich SE and wild bootstrap p-values for `nmfkc` |
 | `nmfkc.DOT()` / `nmfkc.ar.DOT()` / `nmf.ffb.DOT()` / `nmf.rrr.DOT()` | Graphviz path diagrams; render with `plot()` |
 
-S3 methods `coef()`, `fitted()`, `residuals()`, `plot()`, `summary()`, `predict()` are available for all model classes. See `?nmfkc` or `browseVignettes("nmfkc")` for the full function list.
+S3 methods `coef()`, `fitted()`, `residuals()`, `plot()`, `summary()`, `predict()` are available for the model classes other than `nmf.sir()`. See `?nmfkc` or `browseVignettes("nmfkc")` for the full function list.
 
 # A note on numerical precision in inference
 

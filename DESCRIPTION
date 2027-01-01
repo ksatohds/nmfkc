@@ -32,7 +32,9 @@ Imports:
     stats,
     graphics,
     utils,
-    grDevices
+    grDevices,
+    boot,
+    splines
 Encoding: UTF-8
 Language: en-US
 Roxygen: list(markdown = TRUE)

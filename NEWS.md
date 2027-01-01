@@ -1,11 +1,26 @@
 # nmfkc (development version)
 
-`nmfkc.net()` has a new argument `A`; no function was added or removed since
-1.0.6. `nmfkc()`, and `nmfkc.net()` without `A`, give the same fits as before,
+New since 1.0.6: `nmf.sir()` with `nmf.sir.contrast()`, and the argument `A` of
+`nmfkc.net()`; no function was removed. `nmfkc()`, and `nmfkc.net()` without `A`, give the same fits as before,
 except for a `Y` with `NA` fitted with weights that are positive at the `NA`.
 Results also change for `nmfkc.inference()` when the fit holds entries at zero,
 for the anchor test of `nmfkc.ident()` in the cases named below, and for
 `nmfkc.cv()` and `nmfkc.signed.cv()` with weights.
+
+## `nmf.sir()`: sliced inverse regression by NMF
+
+For predictors `Y` whose mean given a response `y` is a non-negative background
+plus non-negative components with response-dependent amounts, `nmf.sir(Y, y,
+rank)` estimates the components `X`, their amounts `C` in slices of `y` (or with
+kernel covariates, `type = "kernel"`), an inverse error covariance `L` and the
+directions `L X`. `nmf.sir.contrast(fit, y1, y2)` gives the change of the mean
+between two response values and the linear combination of the predictors that
+detects it. `rank = NULL` chooses the number of components, and the diagnostics
+warn when single components should not be read.
+
+If the background check fails, the background is determined by linear
+programming with `simplex()` of the package `boot`. `boot` (recommended) and
+`splines` (base), which come with R, are new in Imports.
 
 ## `nmfkc.net()`: node covariates (`A`)
 

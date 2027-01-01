@@ -171,3 +171,17 @@ test_that("nmf.gmm and its two-stage baseline fit on toy data", {
                                  maxit = 50, seed = 1, data = df))
   expect_equal(nrow(gf$A), 2L)
 })
+
+test_that("nmf.sir() runs and gives contrasts", {
+  set.seed(1); y <- runif(200)
+  X <- cbind(c(3, 2, 1, 0, 0), c(0, 0, 1, 2, 3)) / 6
+  amount <- rbind(50 * pmax(y - 0.6, 0), 20 * exp(-((y - 0.5) / 0.08)^2))
+  Ys <- 5 + X %*% amount + matrix(rnorm(1000), 5)
+  f <- suppressWarnings(nmf.sir(Ys, y, rank = 2, nstart = 2))
+  expect_s3_class(f, "nmf.sir")
+  expect_equal(dim(f$X), c(5L, 2L))
+  expect_output(print(f))
+  ct <- nmf.sir.contrast(f, 0.5, 0.9, Y = Ys)
+  expect_equal(unname(ct$change), unname(f$X %*% ct$amount))
+  expect_equal(dim(ct$score), c(200L, 1L))
+})

@@ -5,11 +5,13 @@ All changes are listed in NEWS.md.
 
 It corrects the standard errors and tests of `nmfkc.inference()` for fits that
 hold entries at zero, and the anchor test of `nmfkc.ident()`, which was new in
-v1.0.6. It adds node covariates to `nmfkc.net()`.
+v1.0.6. It adds `nmf.sir()` (sliced inverse regression by NMF) and node
+covariates to `nmfkc.net()`.
 
 ### Exports
 
-No function was added or removed. `nmfkc.net()` has a new argument `A`
+`nmf.sir()` and `nmf.sir.contrast()` are new, with a `print()` method; no
+function was removed. `boot` and `splines` are new in Imports. `nmfkc.net()` has a new argument `A`
 (default `NULL`: the model as before), with a `predict()` method for such
 fits; no other formal argument changed. The new options (`C.anchor` of `nmfkc()`, `screen` of
 `nmfkc.ident()`) are passed through `...`.
@@ -55,7 +57,7 @@ their zeros), the inference of the fits without held zeros, and
 Unchanged since v0.9.6: only `tests/testthat/test-cran-smoke.R` and a few
 toy-sized tests run by default; the remaining blocks begin with
 `skip_unless_full()` and run when `NMFKC_FULL_TESTS` is set, which is what we
-run before every release (5497 assertions, no failures).
+run before every release (5651 assertions, no failures).
 
 ## Additional checks
 
