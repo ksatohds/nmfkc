@@ -4,12 +4,12 @@
 \alias{nmf.sir.contrast}
 \title{Change of the mean between two response values and its direction}
 \usage{
-nmf.sir.contrast(object, y1, y2, Y = NULL)
+nmf.sir.contrast(object, response1, response2, Y = NULL)
 }
 \arguments{
 \item{object}{A fit of \code{\link{nmf.sir}}.}
 
-\item{y1, y2}{Response values; vectors of the same length give several
+\item{response1, response2}{Response values \eqn{y_1}, \eqn{y_2}; vectors of the same length give several
 contrasts.  Values outside the range of the mean responses of the slices
 give \code{NA}.}
 

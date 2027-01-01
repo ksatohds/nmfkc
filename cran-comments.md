@@ -57,7 +57,7 @@ their zeros), the inference of the fits without held zeros, and
 Unchanged since v0.9.6: only `tests/testthat/test-cran-smoke.R` and a few
 toy-sized tests run by default; the remaining blocks begin with
 `skip_unless_full()` and run when `NMFKC_FULL_TESTS` is set, which is what we
-run before every release (5675 assertions, no failures).
+run before every release (5676 assertions, no failures).
 
 ## Additional checks
 

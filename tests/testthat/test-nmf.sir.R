@@ -28,10 +28,11 @@ test_that("nmf.sir() recovers components, background and rank", {
   expect_true(all(f$Y.selected) && !any(f$Y.retained))
   expect_equal(rownames(f$direction), rownames(d$Y))
   ## definitions
+  expect_identical(nmf.sir(response = d$y, Y = d$Y, nstart = 10)$C, f$C)
   expect_equal(unname(f$direction), unname(f$L %*% f$X))
   expect_equal(unname(f$score), unname(crossprod(d$Y - rowMeans(d$Y), f$direction)))
   expect_equal(unname(f$Y.mean), unname(rowMeans(d$Y)))
-  expect_equal(f$y.slice, as.vector(tapply(d$y, f$slice, mean)))
+  expect_equal(f$response.slice, as.vector(tapply(d$y, f$slice, mean)))
   expect_equal(f$slice.prob, tabulate(f$slice) / 300)
   k <- f$exchange.pairs[, 1]
   expect_equal(f$exchange[, 1], f$direction[, k[1]] / f$tau[k[1]] -
@@ -176,7 +177,7 @@ test_that("nmf.sir.contrast() gives the change X h and the direction L X h", {
   d <- .sir_data()
   f <- nmf.sir(d$Y, d$y, rank = 2, nstart = 5)
   ct <- nmf.sir.contrast(f, c(0.5, 0.2), c(0.9, 0.5), Y = d$Y)
-  a <- function(t) sapply(1:2, function(k) approx(f$y.slice, f$C[k, ], t)$y)
+  a <- function(t) sapply(1:2, function(k) approx(f$response.slice, f$C[k, ], t)$y)
   expect_equal(unname(ct$amount[, 1]), a(0.9) - a(0.5))
   expect_equal(unname(ct$change), unname(f$X %*% ct$amount))
   expect_equal(unname(ct$direction), unname(f$L %*% f$X %*% ct$amount))

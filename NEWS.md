@@ -9,15 +9,15 @@ for the anchor test of `nmfkc.ident()` in the cases named below, and for
 
 ## `nmf.sir()`: sliced inverse regression by NMF
 
-For predictors `Y` whose mean given a response `y` is a non-negative background
-plus non-negative components with response-dependent amounts, `nmf.sir(Y, y,
-rank)` estimates the components `X`, their amounts `C` in slices of `y` (or with
-kernel covariates, `type = "kernel"`), an inverse error covariance `L` and the
-directions `L X`. `nmf.sir.contrast(fit, y1, y2)` gives the change of the mean
-between two response values and the linear combination of the predictors that
-detects it. `rank = NULL` chooses the number of components, and the diagnostics
-warn when single components should not be read. The background is estimated, or
-given by `background`.
+For predictors `Y` whose mean given a response is a non-negative background plus
+non-negative components with response-dependent amounts, `nmf.sir(Y, response,
+rank)` estimates the components `X`, their amounts `C` in slices of the response
+(or with kernel covariates, `type = "kernel"`), an inverse error covariance `L`
+and the directions `L X`. `nmf.sir.contrast(fit, response1, response2)` gives the
+change of the mean between two response values and the linear combination of the
+predictors that detects it. `rank = NULL` chooses the number of components, and
+the diagnostics warn when single components should not be read. The background is
+estimated, or given by `background`.
 
 If the background check fails, the background is determined by linear
 programming with `simplex()` of the package `boot`. `boot` (recommended) and

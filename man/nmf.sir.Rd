@@ -6,7 +6,7 @@
 \usage{
 nmf.sir(
   Y,
-  y,
+  response,
   rank = NULL,
   type = c("slice", "kernel"),
   background = NULL,
@@ -18,10 +18,11 @@ nmf.sir(
 )
 }
 \arguments{
-\item{Y}{Numeric matrix (\eqn{P \times N}) without missing values; rows are
-variables, columns are individuals.  Constant variables are left out.}
+\item{Y}{The predictors: numeric matrix (\eqn{P \times N}) without missing
+values; rows are variables, columns are individuals.  Constant variables are
+left out.}
 
-\item{y}{Numeric vector of length \eqn{N}, the response.}
+\item{response}{The response \eqn{y}: numeric vector of length \eqn{N}.}
 
 \item{rank}{Number of components \eqn{Q} (at least 2), or \code{NULL} to
 choose it from the data.}
@@ -74,7 +75,7 @@ combination of the amounts that varies least (mean 1).}
 exchanges \eqn{L(x_k/\tau_k - x_l/\tau_l)} for the pairs in the
 columns of \code{exchange.pairs} (\code{NULL} if a weight is not
 positive).}
-\item{\code{slice}, \code{slice.prob}, \code{y.slice}}{Slice of each
+\item{\code{slice}, \code{slice.prob}, \code{response.slice}}{Slice of each
 individual, slice proportions and mean responses of the slices.}
 \item{\code{Y.selected}, \code{Y.retained}}{Logical vectors of length
 \eqn{P}.}
@@ -99,7 +100,7 @@ residual sum of squares.}
 }
 \description{
 Inverse regression for predictors \eqn{Y} (\eqn{P \times N}) whose
-conditional mean given a response \eqn{y} is a non-negative background plus
+conditional mean given a \code{response} \eqn{y} is a non-negative background plus
 non-negative components with response-dependent amounts,
 \deqn{E(Y_n \mid y_n) = g + X c(y_n).}
 The function estimates the components \eqn{X}, their amounts \eqn{C} in
@@ -154,6 +155,23 @@ are drawn after \code{set.seed(seed)} at each of these places, and the random
 stream of the caller is restored.  The starts of the factorization use the
 seeds \code{1, ..., nstart}, whatever \code{seed} is.
 }
+\section{Notation}{
+
+The names are those of the package, in which \code{Y} is the matrix that is
+factorized and \code{X} the basis.  In inverse regression the predictors are
+usually \eqn{x} and the response \eqn{y}, with
+\eqn{x = \mu + W c(y) + \varepsilon}, \eqn{Var(\varepsilon) = \Delta}:
+\tabular{ll}{
+predictors \eqn{x} \tab columns of \code{Y} \cr
+response \eqn{y} \tab \code{response} \cr
+components \eqn{W} \tab \code{X} \cr
+amounts \eqn{c(y)} in the slices \tab \code{C} \cr
+background \eqn{\mu} \tab \code{background} \cr
+inverse error covariance \eqn{\Delta^{-1}} \tab \code{L} \cr
+direction \eqn{\Delta^{-1} W h} \tab \code{direction}
+}
+}
+
 \section{Diagnostics}{
 
 The entries of \code{diagnostics}:
@@ -228,7 +246,7 @@ X0 <- cbind(c(4, 3, 2, 1, 0, 0, 0, 0), c(0, 0, 0, 1, 1, 2, 3, 3)) / 10
 amount <- rbind(50 * pmax(y - 0.6, 0), 20 * exp(-((y - 0.5) / 0.08)^2))
 Y <- 5 + X0 \%*\% amount + matrix(rnorm(8 * N), 8)
 rownames(Y) <- paste0("v", 1:8)
-fit <- nmf.sir(Y, y, rank = 2, nstart = 10)
+fit <- nmf.sir(Y, response = y, rank = 2, nstart = 10)
 fit
 round(cbind(X0, fit$X), 2)
 

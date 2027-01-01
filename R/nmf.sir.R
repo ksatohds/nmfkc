@@ -13,7 +13,7 @@
 #'
 #' @description
 #' Inverse regression for predictors \eqn{Y} (\eqn{P \times N}) whose
-#' conditional mean given a response \eqn{y} is a non-negative background plus
+#' conditional mean given a \code{response} \eqn{y} is a non-negative background plus
 #' non-negative components with response-dependent amounts,
 #' \deqn{E(Y_n \mid y_n) = g + X c(y_n).}
 #' The function estimates the components \eqn{X}, their amounts \eqn{C} in
@@ -68,9 +68,10 @@
 #' stream of the caller is restored.  The starts of the factorization use the
 #' seeds \code{1, ..., nstart}, whatever \code{seed} is.
 #'
-#' @param Y Numeric matrix (\eqn{P \times N}) without missing values; rows are
-#'   variables, columns are individuals.  Constant variables are left out.
-#' @param y Numeric vector of length \eqn{N}, the response.
+#' @param Y The predictors: numeric matrix (\eqn{P \times N}) without missing
+#'   values; rows are variables, columns are individuals.  Constant variables are
+#'   left out.
+#' @param response The response \eqn{y}: numeric vector of length \eqn{N}.
 #' @param rank Number of components \eqn{Q} (at least 2), or \code{NULL} to
 #'   choose it from the data.
 #' @param type \code{"slice"} (default): the amounts are estimated in the slices.
@@ -114,7 +115,7 @@
 #'       exchanges \eqn{L(x_k/\tau_k - x_l/\tau_l)} for the pairs in the
 #'       columns of \code{exchange.pairs} (\code{NULL} if a weight is not
 #'       positive).}
-#'     \item{\code{slice}, \code{slice.prob}, \code{y.slice}}{Slice of each
+#'     \item{\code{slice}, \code{slice.prob}, \code{response.slice}}{Slice of each
 #'       individual, slice proportions and mean responses of the slices.}
 #'     \item{\code{Y.selected}, \code{Y.retained}}{Logical vectors of length
 #'       \eqn{P}.}
@@ -136,6 +137,21 @@
 #'       residual sum of squares.}
 #'     \item{\code{diagnostics}}{A list, see Diagnostics.}
 #'   }
+#'
+#' @section Notation:
+#' The names are those of the package, in which \code{Y} is the matrix that is
+#' factorized and \code{X} the basis.  In inverse regression the predictors are
+#' usually \eqn{x} and the response \eqn{y}, with
+#' \eqn{x = \mu + W c(y) + \varepsilon}, \eqn{Var(\varepsilon) = \Delta}:
+#' \tabular{ll}{
+#'   predictors \eqn{x} \tab columns of \code{Y} \cr
+#'   response \eqn{y} \tab \code{response} \cr
+#'   components \eqn{W} \tab \code{X} \cr
+#'   amounts \eqn{c(y)} in the slices \tab \code{C} \cr
+#'   background \eqn{\mu} \tab \code{background} \cr
+#'   inverse error covariance \eqn{\Delta^{-1}} \tab \code{L} \cr
+#'   direction \eqn{\Delta^{-1} W h} \tab \code{direction}
+#' }
 #'
 #' @section Diagnostics:
 #' The entries of \code{diagnostics}:
@@ -219,7 +235,7 @@
 #' amount <- rbind(50 * pmax(y - 0.6, 0), 20 * exp(-((y - 0.5) / 0.08)^2))
 #' Y <- 5 + X0 %*% amount + matrix(rnorm(8 * N), 8)
 #' rownames(Y) <- paste0("v", 1:8)
-#' fit <- nmf.sir(Y, y, rank = 2, nstart = 10)
+#' fit <- nmf.sir(Y, response = y, rank = 2, nstart = 10)
 #' fit
 #' round(cbind(X0, fit$X), 2)
 #'
@@ -229,7 +245,7 @@
 #' plot(y, ct$score, ylab = "score")
 #'
 #' @export
-nmf.sir <- function(Y, y, rank = NULL, type = c("slice", "kernel"),
+nmf.sir <- function(Y, response, rank = NULL, type = c("slice", "kernel"),
                     background = NULL, nslice = 10, nstart = 40, seed = 123,
                     verbose = FALSE, ...) {
   cl <- match.call()
@@ -239,9 +255,9 @@ nmf.sir <- function(Y, y, rank = NULL, type = c("slice", "kernel"),
   Y <- as.matrix(Y)
   if (!is.numeric(Y) || !all(is.finite(Y)))
     stop("Y must be a numeric matrix without missing or infinite values")
-  if (!is.numeric(y) || length(y) != ncol(Y) || !all(is.finite(y)))
-    stop("y must be a numeric vector of length ncol(Y) without missing values")
-  y <- as.numeric(y)
+  if (!is.numeric(response) || length(response) != ncol(Y) || !all(is.finite(response)))
+    stop("response must be a numeric vector of length ncol(Y) without missing values")
+  y <- as.numeric(response)
   if (!is.null(rank) && (length(rank) != 1L || !isTRUE(rank >= 2) || rank != round(rank)))
     stop("rank must be an integer, at least 2, or NULL")
   given <- !is.null(background)
@@ -605,7 +621,7 @@ nmf.sir <- function(Y, y, rank = NULL, type = c("slice", "kernel"),
     direction = Df, score = Ts, Y.mean = m.full,
     rho = rho, tau = tau,
     exchange = if (is.null(exch)) NULL else full(exch), exchange.pairs = qp,
-    slice = slice, slice.prob = prob, y.slice = as.vector(y.slice),
+    slice = slice, slice.prob = prob, response.slice = as.vector(y.slice),
     Y.selected = flag(keep), Y.retained = flag(aux),
     space = full(SE), space.score = TE, space.rank = ncol(SE),
     cov.type = if (shr) "shrinkage" else "eigen", cov.rank = r, cov.lambda = cov.lambda,
@@ -637,7 +653,7 @@ nmf.sir <- function(Y, y, rank = NULL, type = c("slice", "kernel"),
 #' and the direction \eqn{L X h} that detects it.
 #'
 #' @param object A fit of \code{\link{nmf.sir}}.
-#' @param y1,y2 Response values; vectors of the same length give several
+#' @param response1,response2 Response values \eqn{y_1}, \eqn{y_2}; vectors of the same length give several
 #'   contrasts.  Values outside the range of the mean responses of the slices
 #'   give \code{NA}.
 #' @param Y Optional matrix of predictors (\eqn{P \times N}) for which scores
@@ -651,13 +667,14 @@ nmf.sir <- function(Y, y, rank = NULL, type = c("slice", "kernel"),
 #' future versions; details are to be described in an upcoming paper.
 #' @seealso \code{\link{nmf.sir}}, where an example is given
 #' @export
-nmf.sir.contrast <- function(object, y1, y2, Y = NULL) {
+nmf.sir.contrast <- function(object, response1, response2, Y = NULL) {
   if (!inherits(object, "nmf.sir")) stop("object must be of class 'nmf.sir'")
-  if (length(y1) != length(y2)) stop("y1 and y2 must have the same length")
+  if (length(response1) != length(response2))
+    stop("response1 and response2 must have the same length")
   Q <- object$rank
   amt <- function(t) matrix(sapply(seq_len(Q), function(k)
-    stats::approx(object$y.slice, object$C[k, ], t)$y), ncol = Q)
-  h <- t(amt(y2) - amt(y1))                    # Q x number of contrasts
+    stats::approx(object$response.slice, object$C[k, ], t)$y), ncol = Q)
+  h <- t(amt(response2) - amt(response1))                    # Q x number of contrasts
   change <- object$X %*% h
   direction <- object$L %*% change
   out <- list(amount = h, change = change, direction = direction)
