@@ -222,6 +222,22 @@ test_that("nmf.sir(): random stream, cores, constant variables, compositions", {
   expect_equal(fc$diagnostics$n.constraint, 1)
 })
 
+test_that("nmf.sir(): a constant total is found when one variable is not selected", {
+  skip_unless_full()
+  ## the residual of that variable is determined by the others: R2 = 1, which
+  ## exceeded 1 by rounding in about one of three data sets and was then dropped
+  n.constraint <- sapply(c(2, 8, 9, 14, 1, 3, 4, 5), function(s) {
+    set.seed(s); N <- 200; y <- runif(N)
+    X0 <- cbind(c(5, 3, 2, 0, 0, 0), c(0, 0, 0, 2, 3, 5)) / 10
+    W <- 10 + X0 %*% rbind(30 * y, 30 * (1 - y)) + matrix(rnorm(6 * N), 6)
+    last <- 20 + rnorm(N)                      # unrelated to y
+    Y <- rbind(sweep(W, 2, (100 - last) / colSums(W), "*"), last)
+    f <- suppressWarnings(nmf.sir(Y, y, rank = 2, nstart = 1))
+    f$diagnostics$n.constraint
+  })
+  expect_equal(n.constraint, rep(1, 8))
+})
+
 test_that("nmf.sir(type = \"kernel\") gives amounts close to those of the slices", {
   skip_unless_full()
   d <- .sir_data()

@@ -313,6 +313,7 @@ nmf.sir <- function(Y, response, rank = NULL, type = c("slice", "kernel"),
     Qs <- qr.Q(qe)[, seq_len(k), drop = FALSE]
     R2 <- sapply(u, function(j) sum(crossprod(Qs, E[j, ])^2) / sum(E[j, ]^2))
     R2[!is.finite(R2)] <- 0
+    R2 <- pmin(R2, 1)                          # rounding: above 1 the p-value would be 1
     pv <- stats::pf((R2 / k) / ((1 - R2) / nu), k, nu, lower.tail = FALSE)
     ad <- u[stats::p.adjust(pv, "BH") < 0.05]; if (!length(ad)) break
     aux[ad] <- TRUE; n.retained <- c(n.retained, length(ad))
